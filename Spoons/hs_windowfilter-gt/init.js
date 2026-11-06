@@ -1,9 +1,7 @@
 // hs_windowfilter-gt — subscribe to window events, narrowed by rules.
 //
-// A port of the intent of Hammerspoon 1's hs.window.filter, rewritten for Hammerspoon 2
-// rather than translated. The Lua original is
-// ~/.hammerspoon/while-not-integrated/window_filter_new.lua, which serves as the
-// specification; the design notes are in /tmp/ai/window_filter.org.
+// It provides what Hammerspoon 1's hs.window.filter provided, but it was written anew for
+// Hammerspoon 2 rather than translated from the Lua.
 //
 //     const wf = hs.spoons.load("hs_windowfilter-gt")
 //
@@ -26,9 +24,9 @@
 // Departures from the Hammerspoon 1 module, all deliberate:
 //
 //   * `currentSpace` is not implemented, and windowInCurrentSpace / windowNotInCurrentSpace
-//     are not emitted. Hammerspoon 2 has no spaces module. The Lua version approximates the
-//     rule as "visible", which is a different question wearing the same name; a rule that
-//     evaluates a different question under the same name is less useful than an absent one.
+//     are not emitted, because Hammerspoon 2 has no spaces module. The Lua version treats
+//     the rule as meaning "visible". A rule named currentSpace that tested visibility would
+//     report the wrong windows, so it is left out instead.
 //
 //   * Subscription is on / off / once, as hs.application, hs.screen and hs.ax have it,
 //     rather than subscribe / unsubscribe. `on` and `off` additionally accept an array of
@@ -62,8 +60,8 @@ const config = {
     // can do, how long to wait before each further attempt, in seconds.
     applicationRetryDelays: [0.5, 1, 2, 4, 8],
 
-    // Applications never tracked. The Lua module calls these noWindows and transient: they
-    // have no windows worth reporting, and watching them costs an observer each.
+    // Applications never tracked. They have no windows worth reporting, and watching each
+    // one would cost an accessibility observer.
     skipApplications: [
         "universalaccessd", "sharingd", "Safari Networking", "Spotlight",
         "iTerm2 Shell Integration", "Safari Web Content", "SafariLauncher",
@@ -71,13 +69,10 @@ const config = {
     ],
 
     // Never track a window that has no title and is not a standard window. Such windows
-    // cannot be meaningfully selected: alerts, banners, menu bar popovers and the Finder's
-    // desktop. Measured on 2026-10-17, the only windows of other applications this turned
-    // away were Caffeine's popover and the desktop.
-    //
-    // The windows that matter most here are Hammerspoon 2's own alerts and banners, which
-    // last a few seconds. Watching each one would register six accessibility watchers for a
-    // window that closes before anything could select it.
+    // are alerts, banners, menu bar popovers and the Finder's desktop, and none of them is
+    // worth selecting. Most are Hammerspoon 2's own alerts, which last a few seconds.
+    // Tracking each one would register six accessibility watchers for a window that closes
+    // before anything could select it.
     untitledNonStandardSkip: true,
 
     // Applications whose windows are tracked but never reported by the default filter.
@@ -143,8 +138,8 @@ const STATE_EVENTS = [
 
 // MARK: - Matching values
 //
-// A rule value is a RegExp, an exact string, an array of either, or a predicate. Lua
-// patterns do not survive the port; these are the JavaScript equivalents.
+// A rule value is a RegExp, an exact string, an array of either, or a predicate. These
+// take the place of the Lua patterns that Hammerspoon 1 used.
 
 /**
  * Whether a value satisfies a rule.
@@ -168,7 +163,7 @@ function matches(rule, value) {
     return String(rule) === String(value === null ? "" : value)
 }
 
-/** Whether a point is inside a rectangle, both as {x, y, w, h}. */
+/** Whether the centre of `frame` is inside `region`, both as {x, y, w, h}. */
 function insideRegion(region, frame) {
     if (!region || !frame) return false
     const x = frame.x + frame.w / 2
@@ -336,7 +331,7 @@ class WindowFilter {
     /**
      * Set the rules for one application, by name.
      *
-     * @param {string} application The application's title.
+     * @param {string} application The application's name.
      * @param {object|boolean} rules Rules, `true` to always allow, `false` to always reject.
      */
     setApplicationFilter(application, rules) {
@@ -446,14 +441,12 @@ class WindowFilter {
     /**
      * The windows this filter accepts, with the state the tracker holds for each.
      *
-     * Served from the tracker's records, so this makes no accessibility calls at all: the
-     * windows and their titles, screens and flags are already known, and are kept current
-     * by the same notifications that produce the events. That is what the tracker is for.
-     * hs.window.allWindows() and its relatives walk every running process rather than every
-     * application, which on a normal desktop takes over a second.
+     * While the tracker is running, this is answered from its records and makes no
+     * accessibility calls. The windows and their titles, screens and flags are kept current
+     * by the same notifications that produce the events.
      *
-     * While nothing is being watched the tracker holds nothing, so the windows are
-     * enumerated once instead. Subscribing to anything makes subsequent calls free.
+     * While nothing is being watched, the tracker holds nothing, so the windows are read
+     * with hs.window.allWindows() instead, which costs about 0.1 s.
      *
      * @returns {Array} `{window, state}` objects.
      */
@@ -536,10 +529,9 @@ class WindowFilter {
 //   windows that do not exist yet.
 //
 //   Per window — uIElementDestroyed, windowMoved, windowResized, windowMiniaturized,
-//   windowDeminiaturized and titleChanged. These are posted by the window element and do
-//   not reach the application element; AXUIElementDestroyed in particular is delivered only
-//   to the element that is being destroyed. Watching windows individually became possible
-//   in Hammerspoon 2 only recently, and it is what makes this module work at all.
+//   windowDeminiaturized and titleChanged. These are posted by the window element and are
+//   not delivered to the application element. AXUIElementDestroyed in particular is
+//   delivered only to the element that is being destroyed.
 
 const filters = new Set()               // every WindowFilter ever created
 let tracking = false
@@ -604,18 +596,15 @@ function worthTracking(application) {
 /**
  * Hand a batch of events, all describing one change, to every filter concerned.
  *
- * Concerned means the filter allowed the window before the change or allows it after, not
- * merely after. The difference is the whole value of the leaving events: a filter of
- * `visible: true` watching windowMinimized needs to receive the minimize event, and that is
- * the moment the window stops being visible. Testing only the new state would report windows
- * that start matching but never those that stop.
+ * A filter is concerned when it allowed the window before the change or allows it after.
+ * Testing only the state after the change would lose every event that makes a window stop
+ * matching. For example, a filter of `visible: true` watching windowMinimized must receive
+ * the minimize event, although the window is no longer visible once it is minimized.
  *
- * The events have to arrive together, which is why this takes a batch. One change usually
- * flips several fields at once — minimizing a window makes it not visible, not on screen
- * and minimized — and the decision about whether the filter is concerned belongs to the
- * change, not to each event. Deciding per event meant the first event evaluated moved
- * the filter from allowed to rejected, and the remaining events were then evaluated against
- * that updated result and discarded.
+ * The events of one change are judged together, which is why this takes a batch. One
+ * change often alters several fields: minimizing a window makes it not visible, not on
+ * screen and minimized. If each event were judged on its own, the first would move the
+ * filter from allowed to rejected, and the rest would then be discarded.
  *
  * windowAllowed or windowRejected is emitted first, so a handler watching both receives it
  * before the events describing the change.
@@ -692,11 +681,10 @@ function refresh(id, alsoEmit) {
 /**
  * Which window has focus, read once per event rather than once per window.
  *
- * hs.window.focusedWindow() asks the frontmost application through accessibility, so it
- * costs whatever that application takes to answer. An application that is busy can take
- * seconds, and refreshing fifteen windows used to make fifteen of these calls into it. The
- * answer is the same for all of them, so it is read when something happens that can change
- * it, and compared from the cache after that.
+ * hs.window.focusedWindow() asks the frontmost application through accessibility, and a
+ * busy application can take seconds to answer. The answer is the same for every window, so
+ * it is read once when something happens that can change it, and each window is compared
+ * against that cached id.
  */
 function readFocusedId() {
     const focused = hs.window.focusedWindow()
@@ -709,13 +697,15 @@ function isFocused(id) {
 }
 
 /**
- * Time a notification handler, when something is watching.
+ * Time a notification handler, when globalThis.__probeSlowCall is set.
  *
- * Accessibility notifications arrive on the main thread, so a handler that blocks blocks
- * everything. Wrapping them here rather than around hs.ax.on keeps the handler's identity
- * intact, which hs.ax.off matches on to unregister it.
+ * Nothing in the configuration sets that function. It is set by hand, over hs2, when
+ * looking for what is slowing the main thread. Accessibility notifications are handled on
+ * the main thread, so a slow handler delays everything else. The timing is added when the
+ * handler is created rather than around hs.ax.on, so that the handler passed to hs.ax.off
+ * is the same function that was registered.
  *
- * Costs one property read per notification when nothing has set the hook.
+ * When the hook is not set, this costs one property read per notification.
  */
 function timed(label, handler) {
     return (notification, ...rest) => {
@@ -745,9 +735,9 @@ function debounce(id, key, seconds, action) {
 /**
  * Whether a window is worth watching: see config.untitledNonStandardSkip.
  *
- * A window that is turned away is not remembered, so it is looked at again on the next scan
- * of its application. A window whose title is set only after it opens is therefore picked
- * up once the title arrives.
+ * A rejected window is not remembered, so it is checked again on the next scan of its
+ * application. A window whose title is set only after it opens is therefore tracked once
+ * it has a title.
  */
 function windowWorthTracking(state) {
     if (!config.untitledNonStandardSkip) return true
@@ -788,12 +778,10 @@ function trackWindow(window) {
             // Miniaturized and deminiaturized are reported by the state comparison rather
             // than passed through, so that they cannot be emitted twice.
             //
-            // Held briefly first, because accessibility does not flip a window's
-            // properties together. Minimizing reports isVisible false before isMinimized
-            // becomes true, so reading immediately sees a half-changed window and emits
-            // windowNotVisible on its own; the rest of the transition then arrives after
-            // the window has left the filter, where it is rightly suppressed. Waiting for
-            // the properties to settle produces one comparison and the whole transition.
+            // The state is read after a short delay. A window's properties do not change
+            // together: minimizing reports isVisible false before isMinimized becomes true.
+            // Reading at once would emit windowNotVisible alone, and the rest of the change
+            // would then be discarded because the window no longer matches the filter.
             debounce(id, `${id}:state`, config.stateDebounce, () => refresh(id))
         }
     })
@@ -813,25 +801,15 @@ function forgetWindow(id, destroyed) {
     const record = tracked.get(id)
     if (!record) return
 
-    // The watchers are removed here only for a window that still exists. A destroyed
-    // window's watchers are removed by hs.ax itself (upstream #299, 1fd93fba), in one of
-    // two ways:
+    // The watchers are removed here only for a window that still exists. hs.ax removes a
+    // destroyed window's watchers itself, in one of two ways:
     //
-    //   1. After the uIElementDestroyed listeners have run, hs.ax drops every watcher on
-    //      the element that was destroyed.
-    //   2. When an application quits, hs.ax drops every watcher for its process.
+    //   1. After the uIElementDestroyed listeners have run, it drops every watcher on the
+    //      element that was destroyed.
+    //   2. When an application quits, it drops every watcher for that process.
     //
-    // Calling off() for a destroyed window does not leak, but it logs one "Failed to
-    // remove notification: AXError.InvalidUIElement" for each notification after the
-    // first. hs.ax.off() tests whether the element is still valid with
-    // AXUIElementGetPid(), and that call still succeeds for a destroyed window, so off()
-    // goes on to unregister and macOS refuses.
-    //
-    // Before #299 nothing removed a destroyed element's watchers, and the off() here was
-    // what removed them. Measured on 2026-10-12, after the app had been running for 49
-    // hours: 20,678 live HSAXWatcherObject instances against the 260 the 36 tracked
-    // windows and 22 tracked applications account for. The orphans were pinning
-    // 1.8 million strings and 330,000 dictionaries, most of the process's 353 MB.
+    // Calling off() for a destroyed window logs "Failed to remove notification:
+    // AXError.InvalidUIElement" once for each notification after the first.
     if (!destroyed) hs.ax.off(record.element, WINDOW_NOTIFICATIONS(), record.handler)
     tracked.delete(id)
 
@@ -867,15 +845,14 @@ function trackApplication(application, attempt = 0) {
     const element = application.axElement()
     if (!element) return
 
-    // The new window is not always readable the instant the notification arrives. Every way
-    // of noticing a new window goes through these keys, so a window reported twice is
-    // scanned once. The scan still passes each window through windowWorthTracking().
+    // A new window is not always readable the moment its notification arrives, so the
+    // application is scanned after a short delay. Every way of noticing a new window uses
+    // the same debounce keys, so a window reported twice is scanned once.
     //
-    // The second, later scan is for windows that get their title after they are created.
-    // windowWorthTracking() turns an untitled window away and nothing watches it, so without
-    // this it waited until it was focused. Zoom's meeting window was missed this way on
-    // 2026-10-21. A window that is still untitled by then, such as an alert, is turned away
-    // again, and no watcher is registered for it.
+    // The second, later scan is for a window that gets its title after it is created.
+    // windowWorthTracking() rejects an untitled window, and without this scan the window
+    // would not be tracked until it was focused. Zoom's meeting window behaves this way. A
+    // window that is still untitled by the second scan, such as an alert, is rejected again.
     const scanSoon = () => {
         debounce(pid, `app${pid}:created`, 0.05, () => scanApplication(application))
         debounce(pid, `app${pid}:createdLater`, config.createdRescanDelay, () => scanApplication(application))
@@ -903,9 +880,8 @@ function trackApplication(application, attempt = 0) {
                 if (record.state && record.state.pid === pid) refresh(id)
             }
             // A focused window the tracker does not hold was either created without any
-            // creation notification, or turned away by windowWorthTracking() when it was
-            // scanned and has since changed. Scanning looks at it again; a window that is
-            // still not worth tracking is turned away again.
+            // creation notification, or rejected by windowWorthTracking() when it was
+            // scanned and has since changed. Scanning checks it again.
             if (focusedId !== null && !tracked.has(focusedId)) scanSoon()
         }
     })
@@ -992,27 +968,15 @@ function trackerStart() {
     readFocusedId()
     for (const application of hs.application.runningApplications()) trackApplication(application)
 
-    // One listener per event. hs.application.on() registers for a single named event and
-    // passes the listener only the application the event is about, so the event name is no
-    // longer something a handler can read: what used to be one function switching on it is
-    // now three, selected at registration.
+    // hs.application.on() registers a listener for one event and passes it only the
+    // application, not the event name, so each event gets its own listener.
     const onPresenceChange = (application) => {
-        // The state comparison works out which windows changed. Again the focused window is
-        // read once rather than once per window.
-        //
-        // Only the windows a change can reach are refreshed. Refreshing every tracked
-        // window meant one application switch cost a full state read of all of them,
-        // and a state read is several accessibility calls into the window's own
-        // application. An application that is slow to answer — one that is activating
-        // at that moment, which is exactly when these events arrive — blocks each of
-        // those calls, and the cost is paid once per window rather than once. Measured
-        // in a native sample, this was 82% of the main thread during a nine second
-        // stall, all of it inside AXUIElementCopyAttributeValue for subrole, frame and
-        // screen.
-        //
-        // A window can be reached by one of these events when it belongs to the
-        // application the event is about, or when it holds focus or is about to: those
-        // are the only focus flags that can flip.
+        // Only the windows this event can change are refreshed: the windows of the
+        // application the event is about, and the windows that had focus before or have it
+        // now. Each refresh makes several accessibility calls into the window's
+        // application. These events arrive while an application is activating, when it
+        // can be slow to answer, so refreshing every tracked window could stall the main
+        // thread for seconds. One such stall lasted nine seconds.
         const previouslyFocused = focusedId
         readFocusedId()
         const pid = application ? application.pid : null
