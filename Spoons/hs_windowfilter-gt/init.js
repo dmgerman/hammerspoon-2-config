@@ -813,22 +813,26 @@ function forgetWindow(id, destroyed) {
     const record = tracked.get(id)
     if (!record) return
 
-    // Removed even when the window has been destroyed. hs.ax holds its watchers in a
-    // dictionary keyed by element and notification name, and nothing removes an entry when
-    // the element it refers to becomes invalid, so a watcher left behind here stays for the
-    // lifetime of the process. Each one holds this handler as a JSValue, which keeps the
-    // closure and the record it captured alive with it.
+    // The watchers are removed here only for a window that still exists. A destroyed
+    // window's watchers are removed by hs.ax itself (upstream #299, 1fd93fba), in one of
+    // two ways:
     //
-    // Measured on 2026-10-12, after the app had been running for 49 hours: 20,678 live
-    // HSAXWatcherObject instances against the 260 the 36 tracked windows and 22 tracked
-    // applications account for, in a watchers dictionary of 1,064,960 bytes. The orphans
-    // were pinning 1.8 million strings and 330,000 dictionaries, which was most of the
-    // process's 353 MB footprint.
+    //   1. After the uIElementDestroyed listeners have run, hs.ax drops every watcher on
+    //      the element that was destroyed.
+    //   2. When an application quits, hs.ax drops every watcher for its process.
     //
-    // Calling off() on a destroyed window's element is safe. hs.ax's _removeWatcher
-    // removes the dictionary entry in a defer, which runs before the AXUIElementGetPid
-    // check that gives up on an invalid element.
-    hs.ax.off(record.element, WINDOW_NOTIFICATIONS(), record.handler)
+    // Calling off() for a destroyed window does not leak, but it logs one "Failed to
+    // remove notification: AXError.InvalidUIElement" for each notification after the
+    // first. hs.ax.off() tests whether the element is still valid with
+    // AXUIElementGetPid(), and that call still succeeds for a destroyed window, so off()
+    // goes on to unregister and macOS refuses.
+    //
+    // Before #299 nothing removed a destroyed element's watchers, and the off() here was
+    // what removed them. Measured on 2026-10-12, after the app had been running for 49
+    // hours: 20,678 live HSAXWatcherObject instances against the 260 the 36 tracked
+    // windows and 22 tracked applications account for. The orphans were pinning
+    // 1.8 million strings and 330,000 dictionaries, most of the process's 353 MB.
+    if (!destroyed) hs.ax.off(record.element, WINDOW_NOTIFICATIONS(), record.handler)
     tracked.delete(id)
 
     for (const [key, timer] of [...pending]) {
