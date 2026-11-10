@@ -450,7 +450,9 @@ const jpMenu = [
     { label: "DeepL", icon: "deepl-square.png", key: "l", command: "jp-selection-translate-deepl" },
     { label: "Google", icon: "symbol:globe", key: "g", command: "jp-selection-translate-google" },
     { label: "Google Cloud", icon: "symbol:cloud", key: "G", command: "jp-selection-translate-google-cloud" },
-    { label: "Backend", icon: "symbol:list.bullet", key: "b", command: "jp-translate-backend-select" }
+    { label: "Backend", icon: "symbol:list.bullet", key: "b", command: "jp-translate-backend-select" },
+    // Opens the kanji chooser, which needs the on-screen menu closed; that is the default.
+    { label: "Heisig", icon: "anki-kanji.png", key: "k", command: "kanji-chooser-toggle" }
 ]
 
 // MARK: - Root

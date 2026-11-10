@@ -20,6 +20,7 @@ readme of its own.
 | [[file:hs_emacs-gt/][hs_emacs-gt]]             | Runs elisp through =emacsclient=, forwards keys into Emacs, and displays what Emacs returns. The elisp itself is defined by the configuration, so those commands are in =init.js=. |
 | [[file:hs_appleMusic-gt/][hs_appleMusic-gt]]   | Apple Music: playback, volume, what is playing, and a curated album list. Plays albums held only in the streaming catalogue, which AppleScript cannot reach. |
 | [[file:hs_kanata-gt/][hs_kanata-gt]]           | Shows the active Kanata layer on every screen, and passes Kanata's messages to callbacks. Reconnects when Kanata is restarted. |
+| [[file:hs_kanji-gt/][hs_kanji-gt]]           | Chooses a kanji by Heisig keyword, reading, stroke count or components, from a SQLite database, and types it. |
 
 Three of them depend on another: =hs_menu-gt= and =hs_streamdeck-gt= both need
 =hs_interactive-gt=, and =hs_streamdeck-gt= needs =hs_menu-gt=.

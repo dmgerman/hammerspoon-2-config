@@ -1,0 +1,7 @@
+{
+    "name": "hs_kanji-gt",
+    "author": "Adriano Di Luzio <adrianodl@hotmail.it>, Daniel German <dmg@turingmachine.org>",
+    "version": "2.0.0",
+    "license": "MIT - https://opensource.org/licenses/MIT",
+    "description": "Choose a kanji by its Heisig keyword, reading, stroke count or components, and type it into the focused window."
+}

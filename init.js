@@ -404,6 +404,27 @@ interactive.use("hs_jp-gt", {
     }
 });
 
+// Choose a kanji by its Heisig keyword, reading, stroke count or components, and type it.
+// A port of the hs_heisig Spoon in ~/.hammerspoon. That one was bound to cmd-ctrl-alt k,
+// which kitty-tab-choose has here, so this one has no key yet.
+interactive.use("hs_kanji-gt", {
+    commands: (interactive, kanji) => {
+        interactive.define({
+            name: "kanji-chooser-toggle",
+            doc: "Open the kanji chooser, or close it when it is already open. The chosen kanji is typed into the focused window.",
+            // Opens a chooser, so it waits for the command chooser to close first.
+            runDelay: 0.05,
+            fn: () => kanji.chooserToggle()
+        });
+
+        interactive.define({
+            name: "kanji-database-build",
+            doc: "Rebuild the kanji database from the Spoon's kanji-all.json.",
+            fn: () => kanji.databaseBuild()
+        });
+    }
+});
+
 // A port of ClipboardTool.spoon, loaded in ~/.hammerspoon by dmg_load_clipboard(). The
 // two chords are the ones it bound there. Everything the chooser offers is also a
 // command, so the history can be managed without opening it.

@@ -1,0 +1,92 @@
+* hs_kanji-gt
+
+A chooser for selecting a kanji by anything known about it: its Heisig keyword, its readings,
+its number of strokes, its components, or its English meanings. The chosen
+kanji is typed into the window that had focus when the chooser was opened.
+
+Typing narrows the list. Every word typed must appear somewhere in the kanji's data, in any
+order, so =woman 8= finds the eight-stroke kanji with the woman component. An exact keyword
+or kanji is listed first, then kanji with a reading that is exactly what was typed, then
+keywords that begin with what was typed, and then the rest in Heisig order.
+
+Each reading is shown and can be searched both in hiragana and in Hepburn romaji, so 千 is
+found by =せん= and by =sen=. The romaji follows the spelling of the kana: しょう is =shou=,
+not =shō=, and し, ち and つ are =shi=, =chi= and =tsu=. A small っ at the end of a reading
+is dropped, so しゃっ is =sha=.
+
+This is a port of the Hammerspoon 1 /hs_heisig/ Spoon to Hammerspoon 2 and JavaScript. That
+Spoon was based on Adriano Di Luzio's /Emojis.spoon/.
+
+* Simple usage
+
+#+begin_src js   :exports both
+const kanji = hs.spoons.load("hs_kanji-gt")
+kanji.start()
+
+hs.hotkey.bind(["cmd", "alt", "ctrl"], "k", () => kanji.chooserToggle(), null)
+#+end_src
+
+* Where the data is kept
+
+The kanji are kept in a SQLite database, which is queried each time the query changes. None
+of them is held in memory, and the chooser holds only the rows that the last query returned.
+
+The database is built from =kanji-all.json= in the Spoon's directory. =start()= builds it
+the first time, and builds it again whenever the JSON file is newer than the database. The
+build takes well under a second, and the JSON is not read at any other time.
+
+The database is kept in =.cache/kanji.db= under the configuration directory, because it is
+generated and can always be made again.
+
+* Methods
+
+** start()
+
+Open the database, building it first if needed, and create the chooser.
+
+** stop()
+
+Close the chooser and the database.
+
+** chooserShow(), chooserHide(), chooserToggle()
+
+Show the chooser, hide it, or show it when it is hidden and hide it when it is shown.
+=chooserToggle()= is the one to bind to a key.
+
+** search(query, limit)
+
+Return the kanji matching a query, best match first, as objects with =id=, =kanji=,
+=keyword=, =reading= (the most common one), =readings= (all of them, in kana and
+romaji), =strokes=, =components=, =meanings= and =subText=. This is the
+function the chooser calls, and it is also useful from the console.
+
+#+begin_src js   :exports both
+hs.spoons["hs_kanji-gt"].search("wife").map((row) => row.kanji)
+#+end_src
+
+** databaseBuild()
+
+Rebuild the database from the JSON file. This is not normally needed, because =start()=
+rebuilds it when the JSON file changes.
+
+* Configuration
+
+Set these on =config= before =start()=.
+
+| Key                 | Default                    | Meaning                                                    |
+|---------------------+----------------------------+------------------------------------------------------------|
+| =jsonPath=          | =kanji-all.json= in the Spoon | The kanji data the database is built from.              |
+| =databasePath=      | =.cache/kanji.db=          | Where the database is kept.                                |
+| =maxResults=        | 60                         | The most rows the chooser shows for one query.             |
+| =visibleRows=       | 12                         | Rows shown before the list scrolls.                        |
+| =textSize=          | 24                         | Font size of the kanji.                                    |
+| =subTextSize=       | 15                         | Font size of the line describing it.                       |
+| =pasteBundleIDs=    | VimR, iTerm2, Safari       | Applications into which the kanji is pasted rather than typed. |
+| =insertDelay=       | 0.1                        | Seconds to wait for focus to return before typing.         |
+| =pasteRestoreDelay= | 0.3                        | Seconds to wait after pasting before the previous pasteboard string is put back. |
+
+Some applications do not accept a kanji sent as a keystroke. For those listed in
+=pasteBundleIDs=, the kanji is written to the pasteboard and pasted with ⌘V, and the
+string that was on the pasteboard before is put back afterwards. Only a string is put back,
+so an image that was on the pasteboard is lost. A clipboard history, such as
+=hs_clipboard-gt=, records the pasted kanji as an entry.
