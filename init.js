@@ -1389,10 +1389,11 @@ interactive.use("hs_whisper-gt", {
 // layer name is drawn twice, once by each. Comment out the "kanata" section of
 // ~/.hammerspoon/init.lua to leave it to this one.
 interactive.use("hs_kanata-gt", {
-    // The Spoon connects with hs.socket, which is in my own build of Hammerspoon 2 but not
-    // yet in the released one. Without this test, a released build would load the Spoon and
-    // then fail in start() on hs.socket being undefined.
-    when: () => typeof hs.socket !== "undefined",
+    // The Spoon needs hs.socket, which the released build does not have yet. My older builds
+    // have a different hs.socket module, and the Spoon fails in start() on them. Only the
+    // current module has createUDP(), so the test checks for that function rather than for
+    // the module.
+    when: () => typeof hs.socket?.createUDP === "function",
     config: {
         // The home row modifiers of the test layer in kanata.kbd, held to give the modifier.
         layerDetails: {
