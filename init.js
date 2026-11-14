@@ -921,17 +921,17 @@ interactive.use("hs_window-gt", {
         onWindow("window-half-height", "Halve a window's height, keeping the top edge.", (w) => win.halfHeight(w));
         onWindow("window-half-width", "Halve a window's width, keeping the left edge.", (w) => win.halfWidth(w));
 
-        onWindow("window-move-left", "Move a window left by its own width.", (w) => win.moveByOwnSize("left", w));
-        onWindow("window-move-right", "Move a window right by its own width.", (w) => win.moveByOwnSize("right", w));
-        onWindow("window-move-up", "Move a window up by its own height.", (w) => win.moveByOwnSize("up", w));
-        onWindow("window-move-down", "Move a window down by its own height.", (w) => win.moveByOwnSize("down", w));
+        onWindow("window-move-by-own-size-left", "Move a window left by its own width.", (w) => win.moveByOwnSize("left", w));
+        onWindow("window-move-by-own-size-right", "Move a window right by its own width.", (w) => win.moveByOwnSize("right", w));
+        onWindow("window-move-by-own-size-up", "Move a window up by its own height.", (w) => win.moveByOwnSize("up", w));
+        onWindow("window-move-by-own-size-down", "Move a window down by its own height.", (w) => win.moveByOwnSize("down", w));
 
-        onWindow("window-screen-next", "Move a window to the next screen.", (w) => win.windowToScreenMove("next", w));
-        onWindow("window-screen-previous", "Move a window to the previous screen.", (w) => win.windowToScreenMove("previous", w));
-        onWindow("window-swap-behind", "Swap a window's position with the window behind it.", (w) => win.windowWithPreviousSwap(w));
-        onWindow("window-send-to-back", "Put a window behind all the others.", (w) => win.windowToBackSend(w));
+        onWindow("window-to-screen-move-next", "Move a window to the next screen.", (w) => win.windowToScreenMove("next", w));
+        onWindow("window-to-screen-move-previous", "Move a window to the previous screen.", (w) => win.windowToScreenMove("previous", w));
+        onWindow("window-with-previous-swap", "Swap a window's position with the window behind it.", (w) => win.windowWithPreviousSwap(w));
+        onWindow("window-to-back-send", "Put a window behind all the others.", (w) => win.windowToBackSend(w));
         onWindow("mouse-window-center", "Put the pointer in the middle of a window.", (w) => win.mouseWindowCenter(w));
-        onWindow("window-info-show", "Show the application, title, screen and frame of a window.", (w) => win.info(w));
+        onWindow("window-info", "Show the application, title, screen and frame of a window.", (w) => win.info(w));
 
         onWindow("window-screenshot", "Copy a window to the clipboard and save it as a PNG.", (w) => win.screenshot(w));
 
@@ -957,7 +957,7 @@ interactive.use("hs_window-gt", {
 
         onTwoWindows("window-tile-with", "Put a chosen window on the left half of this window's screen, and this one on the right.",
             (w, other) => win.tileWith(other, w));
-        onTwoWindows("window-swap-with", "Exchange this window's position and size with a chosen window's.",
+        onTwoWindows("window-with-window-swap", "Exchange this window's position and size with a chosen window's.",
             (w, other) => win.windowWithWindowSwap(other, w));
 
         interactive.define({
@@ -993,12 +993,12 @@ interactive.use("hs_window-gt", {
         // The Spoon asks for the number key itself, by capturing the next key press, so
         // there is no parameter for it and nothing takes the focus away from the window
         // being attached.
-        onWindow("window-attach-to-key",
+        onWindow("key-to-window-attach",
                  "Attach a window to a number key, so that key with alt focuses it from then on.",
                  (w) => win.keyToWindowAttach(w));
 
         interactive.define({
-            name: "window-keys-detach",
+            name: "keys-all-detach",
             doc: "Release every number key a window has been attached to.",
             fn: () => win.keysAllDetach()
         });
@@ -1033,7 +1033,7 @@ interactive.use("hs_window-gt", {
         });
 
         interactive.define({
-            name: "window-move-to-screen",
+            name: "window-to-screen-move",
             doc: "Move a window to a chosen screen, keeping its relative position and size.",
             interactive: [
                 { name: "window", reader: interactive.readers.window.auto },
@@ -1046,18 +1046,7 @@ interactive.use("hs_window-gt", {
                     includeFullscreen: false
                 }
             ],
-            fn: (w, screen) => {
-                const from = w.screen.frame;
-                const to = screen.frame;
-                const f = w.frame;
-                w.frame = new HSRect(
-                    to.x + ((f.x - from.x) / from.w) * to.w,
-                    to.y + ((f.y - from.y) / from.h) * to.h,
-                    Math.min(f.w * (to.w / from.w), to.w),
-                    Math.min(f.h * (to.h / from.h), to.h)
-                );
-                return true;
-            }
+            fn: (w, screen) => win.windowToScreenMove(screen, w)
         });
     },
     keys: [
@@ -1560,7 +1549,7 @@ interactive.keysSet([
 
     // alt-0 attaches the focused window to a number key; alt-1 to alt-9 then focus the
     // windows attached to them. Bound by hs_window-gt as they are attached.
-    [["alt"], "0", "window-attach-to-key"],
+    [["alt"], "0", "key-to-window-attach"],
 
     // The window switcher, where hs_select_window had it in the version 1 configuration.
     [["alt"], "b", "window-select"],

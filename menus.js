@@ -252,96 +252,12 @@ const weatherTomorrow = weatherButton(
 
 // MARK: - Window management
 //
-// The commands are defined in init.js. The Hammerspoon 1 menu also had thirds, quadrants
-// and top and bottom halves, which need commands that do not exist yet.
-
-// Both menus merged: everything the Hammerspoon 2 menu had, plus everything the version 1
-// menu had that it lacked. Where the two used the same letter for different things, the
-// Hammerspoon 2 meaning keeps the lower case and the version 1 one takes the capital —
-// i is Info and I is Isolation, s is To screen and S is Swap. The four that were shift
-// variants in version 1 are capitals here too, which is the same gesture.
-// A window is usually placed once, so the menu closes after a button has acted.
-// That is the menu's own `keepOpen`, and it reaches every button that does not answer the
-// question itself: the four below that are pressed several times in a row, or that hand
-// over to a chooser, say `keepOpen: true` and are left displayed. A button with a submenu
-// is never closed by a default, so Thirds, Quadrants and Widths need say nothing.
+// The window menu comes from hs_window-gt. Its buttons are read when the menu opens, because
+// this file is loaded before that Spoon.
 const windowMenu = {
     keepOpen: false,
-    buttons: [
-        { label: "Undo", icon: "symbol:arrow.uturn.backward", key: "[", command: "window-undo", keepOpen: true },
-        { label: "Redo", icon: "symbol:arrow.uturn.forward", key: "]", command: "window-redo", keepOpen: true },
-        // Asks which number key to attach the window to, so the menu has to get out of the
-        // way for the prompt, as the chooser buttons do.
-        { label: "Attach key", icon: "symbol:number", key: "a", command: "window-attach-to-key" },
-
-        { label: "Maximize", icon: "symbol:arrow.up.left.and.arrow.down.right", key: "m", command: "window-maximize" },
-        { label: "Left half", icon: "symbol:rectangle.lefthalf.filled", key: "h", command: "window-left-half" },
-        { label: "Right half", icon: "symbol:rectangle.righthalf.filled", key: "l", command: "window-right-half" },
-        { label: "Centre", icon: "symbol:rectangle.center.inset.filled", key: "c", command: "window-center" },
-        { label: "Fullscreen", icon: "symbol:arrow.up.left.and.down.right.magnifyingglass", key: "f", command: "window-fullscreen-toggle" },
-        { label: "Minimize", icon: "symbol:arrow.down.right.and.arrow.up.left", key: "n", command: "window-minimize" },
-
-        { label: "Vert max", icon: "symbol:arrow.up.and.down", key: "V", command: "window-vertical-maximize" },
-        { label: "Horiz max", icon: "symbol:arrow.left.and.right", key: "H", command: "window-horizontal-maximize" },
-        { label: "Half height", icon: "symbol:rectangle.tophalf.filled", key: "-", command: "window-half-height" },
-        { label: "Half width", icon: "symbol:rectangle.lefthalf.filled", key: "W", command: "window-half-width" },
-
-        { label: "Move left", icon: "symbol:arrow.left", key: "left", command: "window-move-left" },
-        { label: "Move right", icon: "symbol:arrow.right", key: "right", command: "window-move-right" },
-        { label: "Move up", icon: "symbol:arrow.up", key: "up", command: "window-move-up" },
-        { label: "Move down", icon: "symbol:arrow.down", key: "down", command: "window-move-down" },
-
-        { label: "To screen", icon: "symbol:display.2", key: "s", command: "window-move-to-screen" },
-        { label: "Next screen", icon: "symbol:rectangle.on.rectangle", key: "space", command: "window-screen-next" },
-        { label: "Prev screen", icon: "symbol:rectangle.on.rectangle", key: "B", command: "window-screen-previous" },
-
-        { label: "Swap behind", icon: "symbol:arrow.left.arrow.right", key: "S", command: "window-swap-behind" },
-        // Both ask for the second window, so both stay drawn while the chooser is
-        // answered, giving up the keyboard until it is.
-        { label: "Swap with", icon: "symbol:arrow.triangle.swap", key: "x", command: "window-swap-with", keepOpen: true },
-        { label: "Tile with", icon: "symbol:rectangle.split.2x1", key: "t", command: "window-tile-with", keepOpen: true },
-        { label: "To back", icon: "symbol:square.on.square", key: "0", command: "window-send-to-back" },
-        { label: "Prev window", icon: "symbol:arrow.uturn.left", key: "p", command: "window-previous" },
-
-        { label: "Isolate", icon: "symbol:moon.fill", key: "I", command: "window-isolation-toggle" },
-        { label: "Info", icon: "symbol:info.circle", key: "i", command: "window-info-show" },
-        { label: "Screenshot", icon: "symbol:camera", key: "P", command: "window-screenshot" },
-        { label: "Centre mouse", icon: "symbol:cursorarrow", key: "M", command: "mouse-window-center" },
-        { label: "Mouse next", icon: "symbol:cursorarrow.motionlines", key: "N", command: "mouse-screen-center-next" },
-        { label: "Mouse screen", icon: "symbol:cursorarrow.rays", key: "C", command: "mouse-screen-center" },
-
-        { label: "Thirds", icon: "symbol:square.split.1x2", key: "3", children: () => thirdsMenu },
-        { label: "Quadrants", icon: "symbol:square.split.2x2", key: "4", children: () => quadrantsMenu },
-        { label: "Widths", icon: "symbol:ruler", key: "5", children: () => widthsMenu }
-    ].map(navigates)
+    buttons: () => hs.spoons["hs_window-gt"].menu.buttons
 }
-
-// The version 1 menu had these as 2 through 8 in its own row. One command with an argument
-// rather than seven commands, so the menu carries the number.
-const widthsMenu = [2, 3, 4, 5, 6, 7, 8].map((n) => stays({
-    label: `1/${n} width`,
-    key: String(n),
-    command: "window-fraction-width",
-    args: [n]
-}))
-
-// Reached through a function above, since they are declared after the menu holding them.
-const thirdsMenu = [
-    { label: "Left", icon: "symbol:rectangle.lefthalf.filled", key: "h", command: "window-left-third" },
-    { label: "Centre", icon: "symbol:rectangle.center.inset.filled", key: "j", command: "window-center-third" },
-    { label: "Right", icon: "symbol:rectangle.righthalf.filled", key: "l", command: "window-right-third" },
-    { label: "Left ⅔", key: "u", command: "window-left-two-thirds" },
-    { label: "Right ⅔", key: "i", command: "window-right-two-thirds" }
-].map(stays)
-
-const quadrantsMenu = [
-    { label: "Top left", icon: "topLeft.png", key: "q", command: "window-top-left" },
-    { label: "Top right", icon: "topRight.png", key: "w", command: "window-top-right" },
-    { label: "Bottom left", icon: "bottomLeft.png", key: "a", command: "window-bottom-left" },
-    { label: "Bottom right", icon: "bottomRight.png", key: "s", command: "window-bottom-right" },
-    { label: "Top half", icon: "topHalf-w.png", key: "t", command: "window-top-half" },
-    { label: "Bottom half", icon: "bottomHalf-w.png", key: "b", command: "window-bottom-half" }
-].map(stays)
 
 // MARK: - Teaching
 
@@ -579,9 +495,6 @@ module.exports = {
     busMenu,
     hassMenu,
     windowMenu,
-    thirdsMenu,
-    quadrantsMenu,
-    widthsMenu,
     teachingMenu,
     emacsMenu,
     chromeMenu,
