@@ -1072,38 +1072,38 @@ interactive.use("hs_selectWindow-gt", {
             doc: "Choose a window to switch to, from every window, most recently used first.",
             // Opens a chooser, so it waits for the command chooser to close first.
             runDelay: 0.05,
-            fn: () => switcher.selectWindow()
+            fn: () => switcher.windowSelect()
         });
 
         interactive.define({
-            name: "window-select-in-application",
+            name: "application-window-select",
             doc: "Choose a window to switch to, from the focused application's windows.",
             // Opens a chooser, so it waits for the command chooser to close first.
             runDelay: 0.05,
-            fn: () => switcher.selectApplicationWindow()
+            fn: () => switcher.applicationWindowSelect()
         });
 
         interactive.define({
-            name: "window-select-application",
+            name: "application-select",
             doc: "Choose an application to switch to, showing its most recently used window.",
             // Opens a chooser, so it waits for the command chooser to close first.
             runDelay: 0.05,
-            fn: () => switcher.selectApp()
+            fn: () => switcher.applicationSelect()
         });
 
         // Distinct from window-previous, which hs_window-gt provides: that one follows the
         // focus history it records itself, while this follows the switcher's order, which
         // also counts windows that are minimized or belong to a hidden application.
         interactive.define({
-            name: "window-select-previous",
+            name: "window-previous-select",
             doc: "Switch to the window used before this one, without showing a chooser.",
-            fn: () => switcher.selectPreviousWindow()
+            fn: () => switcher.windowPreviousSelect()
         });
 
         interactive.define({
-            name: "window-select-previous-in-application",
+            name: "application-window-previous-select",
             doc: "Switch to the previously used window of the focused application.",
-            fn: () => switcher.selectPreviousApplicationWindow()
+            fn: () => switcher.applicationWindowPreviousSelect()
         });
 
         // One command per application I move between often, each pressed twice to come
@@ -1114,22 +1114,22 @@ interactive.use("hs_selectWindow-gt", {
         // An optional titlePattern, a RegExp, narrows it to that application's windows whose
         // title matches. When none does, the application's current window is used and an
         // alert says the pattern found nothing. For example:
-        //   application("window-select-kitty-notes", "the kitty notes window",
+        //   application("kitty-notes-select", "the kitty notes window",
         //               "net.kovidgoyal.kitty", /^notes/);
         const application = (name, title, bundleID, titlePattern) => interactive.define({
             name: name,
             doc: `Switch to ${title}, or back to the previous window when already there.`,
-            fn: () => switcher.selectApplicationByBundle(bundleID, titlePattern)
+            fn: () => switcher.applicationByBundleSelect(bundleID, titlePattern)
         });
 
-        application("window-select-emacs", "Emacs", "org.gnu.Emacs");
-        application("window-select-kitty", "kitty", "net.kovidgoyal.kitty");
-        application("window-select-chrome", "Google Chrome", "com.google.Chrome");
+        application("emacs-select", "Emacs", "org.gnu.Emacs");
+        application("kitty-select", "kitty", "net.kovidgoyal.kitty");
+        application("chrome-select", "Google Chrome", "com.google.Chrome");
     },
     keys: [
-        [["alt"], "e", "window-select-emacs"],
-        [["alt"], "k", "window-select-kitty"],
-        [["alt"], "c", "window-select-chrome"]
+        [["alt"], "e", "emacs-select"],
+        [["alt"], "k", "kitty-select"],
+        [["alt"], "c", "chrome-select"]
     ]
 });
 
@@ -1553,7 +1553,7 @@ interactive.keysSet([
 
     // The window switcher, where hs_select_window had it in the version 1 configuration.
     [["alt"], "b", "window-select"],
-    [["alt"], "tab", "window-select-application"],
+    [["alt"], "tab", "application-select"],
     [["alt"], "m", "window-maximize"],
     [["alt"], "v", "window-vertical-maximize"],
     // alt-t in the version 1 configuration too.
