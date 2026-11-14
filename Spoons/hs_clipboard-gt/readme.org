@@ -32,7 +32,10 @@ Typing filters the list. Below the entries are two control rows:
 | 《Clear Clipboard History》         | empties the history and the pasteboard |
 | 《Enable/Disable Paste-on-select》  | whether selecting an entry also types =⌘V= |
 
-Right-clicking an entry opens a menu that acts on that row:
+Right-clicking an entry opens a menu that acts on that row. The two control rows have no
+menu. The menu needs a Hammerspoon 2 build that includes upstream PR #377 (merged
+2026-11-07), which gave =hs.chooser= one menu shared by every row. In an older build,
+right-clicking shows nothing.
 
 | Paste all up to here, tab separated | types every entry from that row up to the newest, oldest first, separated by tabs |
 | Paste all up to here, one per line  | the same, separated by newlines |

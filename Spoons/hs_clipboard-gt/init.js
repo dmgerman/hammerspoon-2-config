@@ -743,19 +743,34 @@ function previewPollStop() {
 
 // MARK: - The chooser
 
-// Right-clicking a row offers what v1 put behind its own context menu. The row is fixed
-// when the menu is built, so every action closes over it.
-function entryContextMenu(row) {
-    return [
-        {title: "Paste all up to here, tab separated", action: () => entriesPaste(row, "\t")},
-        {title: "Paste all up to here, one per line", action: () => entriesPaste(row, "\n")},
-        {type: "divider"},
-        {title: "Delete entry", action: () => entryDelete(row)},
-        {title: "Move entry to top", action: () => entryMoveToTop(row)},
-        {title: "Move entry up", action: () => entryMoveUp(row)},
-        {title: "Move entry down", action: () => entryMoveDown(row)},
-        {title: "Invert order above", action: () => entriesInvert(row)}
-    ]
+// Right-clicking an entry offers what v1 put behind its own context menu. The chooser holds
+// one menu for every row and passes the right-clicked choice to contextMenuSelect(), whose
+// row field says which entry to act on. The control rows opt out with contextMenu: false.
+const CONTEXT_MENU = [
+    {title: "Paste all up to here, tab separated", id: "pasteTabs"},
+    {title: "Paste all up to here, one per line", id: "pasteLines"},
+    {type: "divider"},
+    {title: "Delete entry", id: "delete"},
+    {title: "Move entry to top", id: "moveToTop"},
+    {title: "Move entry up", id: "moveUp"},
+    {title: "Move entry down", id: "moveDown"},
+    {title: "Invert order above", id: "invert"}
+]
+
+const CONTEXT_MENU_ACTIONS = {
+    pasteTabs: (row) => entriesPaste(row, "\t"),
+    pasteLines: (row) => entriesPaste(row, "\n"),
+    delete: (row) => entryDelete(row),
+    moveToTop: (row) => entryMoveToTop(row),
+    moveUp: (row) => entryMoveUp(row),
+    moveDown: (row) => entryMoveDown(row),
+    invert: (row) => entriesInvert(row)
+}
+
+function contextMenuSelect(choice, menuItem) {
+    const action = CONTEXT_MENU_ACTIONS[menuItem.id]
+    if (!action || typeof choice.row !== "number") return
+    action(choice.row)
 }
 
 function chooserChoices() {
@@ -771,8 +786,7 @@ function chooserChoices() {
                 image: HSImage.fromPath(entry.path),
                 action: "pasteImage",
                 data: entry.path,
-                row: row,
-                contextMenu: entryContextMenu(row)
+                row: row
             })
             return
         }
@@ -787,8 +801,7 @@ function chooserChoices() {
             text: text,
             action: "paste",
             data: entry.content,
-            row: row,
-            contextMenu: entryContextMenu(row)
+            row: row
         })
     })
 
@@ -797,13 +810,15 @@ function chooserChoices() {
             text: "",
             subText: "《Clipboard is empty》",
             action: "none",
-            image: HSImage.fromName("NSCaution")
+            image: HSImage.fromName("NSCaution"),
+            contextMenu: false
         })
     } else {
         choices.push({
             text: "《Clear Clipboard History》",
             action: "clear",
-            image: HSImage.fromName("NSTrashFull")
+            image: HSImage.fromName("NSTrashFull"),
+            contextMenu: false
         })
     }
 
@@ -811,7 +826,8 @@ function chooserChoices() {
         text: `《${pasteOnSelect ? "Disable" : "Enable"} Paste-on-select》`,
         action: "pasteOnSelect",
         // v1 used NSSwitchEnabledOn/Off, which this macOS no longer resolves.
-        image: HSImage.fromSymbol(pasteOnSelect ? "checkmark.circle.fill" : "circle")
+        image: HSImage.fromSymbol(pasteOnSelect ? "checkmark.circle.fill" : "circle"),
+        contextMenu: false
     })
 
     return choices
@@ -891,6 +907,8 @@ function start() {
     chooser = hs.chooser.create()
     chooser.placeholder = "Clipboard history"
     chooser.onSelect = chooserSelect
+    chooser.contextMenu = CONTEXT_MENU
+    chooser.onContextMenuSelect = contextMenuSelect
     chooser.onShow = () => {
         revealKeysEnable()
         previewPollStart()

@@ -1,0 +1,3 @@
+[submodule "hammer2spoons"]
+	path = hammer2spoons
+	url = git@github.com:dmgerman/hammer2spoons.git
