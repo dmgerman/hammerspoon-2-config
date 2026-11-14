@@ -886,6 +886,11 @@ interactive.use("hs_streamdeck-gt", {
     }
 });
 
+// hs_window-gt needs hs_windowfilter-gt, whose events give it the previous window, tell it
+// when a window closes, and move the isolation dimming with the focus. It is loaded here,
+// before hs_window-gt, because hs_window-gt does not load it itself.
+interactive.use("hs_windowfilter-gt")
+
 // Every window operation lives in the Spoon, so that its undo history has one place
 // through which all of them pass. A command here is a name and a docstring over it.
 interactive.use("hs_window-gt", {
@@ -924,10 +929,10 @@ interactive.use("hs_window-gt", {
         onWindow("window-move-up", "Move a window up by its own height.", (w) => win.moveByOwnSize("up", w));
         onWindow("window-move-down", "Move a window down by its own height.", (w) => win.moveByOwnSize("down", w));
 
-        onWindow("window-screen-next", "Move a window to the next screen.", (w) => win.moveToScreen("next", w));
-        onWindow("window-screen-previous", "Move a window to the previous screen.", (w) => win.moveToScreen("previous", w));
-        onWindow("window-swap-behind", "Swap a window's position with the window behind it.", (w) => win.swapWithPrevious(w));
-        onWindow("window-send-to-back", "Put a window behind all the others.", (w) => win.sendToBack(w));
+        onWindow("window-screen-next", "Move a window to the next screen.", (w) => win.windowToScreenMove("next", w));
+        onWindow("window-screen-previous", "Move a window to the previous screen.", (w) => win.windowToScreenMove("previous", w));
+        onWindow("window-swap-behind", "Swap a window's position with the window behind it.", (w) => win.windowWithPreviousSwap(w));
+        onWindow("window-send-to-back", "Put a window behind all the others.", (w) => win.windowToBackSend(w));
         onWindow("mouse-window-center", "Put the pointer in the middle of a window.", (w) => win.mouseWindowCenter(w));
         onWindow("window-info-show", "Show the application, title, screen and frame of a window.", (w) => win.info(w));
 
@@ -956,7 +961,7 @@ interactive.use("hs_window-gt", {
         onTwoWindows("window-tile-with", "Put a chosen window on the left half of this window's screen, and this one on the right.",
             (w, other) => win.tileWith(other, w));
         onTwoWindows("window-swap-with", "Exchange this window's position and size with a chosen window's.",
-            (w, other) => win.swapWithWindow(other, w));
+            (w, other) => win.windowWithWindowSwap(other, w));
 
         interactive.define({
             name: "window-undo",
@@ -973,7 +978,7 @@ interactive.use("hs_window-gt", {
         interactive.define({
             name: "window-previous",
             doc: "Focus the window that had focus before this one.",
-            fn: () => win.previousWindow()
+            fn: () => win.windowPrevious()
         });
 
         interactive.define({
@@ -993,12 +998,12 @@ interactive.use("hs_window-gt", {
         // being attached.
         onWindow("window-attach-to-key",
                  "Attach a window to a number key, so that key with alt focuses it from then on.",
-                 (w) => win.attachKeyToWindow(w));
+                 (w) => win.keyToWindowAttach(w));
 
         interactive.define({
             name: "window-keys-detach",
             doc: "Release every number key a window has been attached to.",
-            fn: () => win.detachAllKeys()
+            fn: () => win.keysAllDetach()
         });
 
         interactive.define({
@@ -1010,7 +1015,7 @@ interactive.use("hs_window-gt", {
         interactive.define({
             name: "window-isolation-toggle",
             doc: "Dim everything except the focused window, or stop dimming.",
-            fn: () => win.toggleIsolation()
+            fn: () => win.isolationToggle()
         });
 
         interactive.define({

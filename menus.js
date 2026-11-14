@@ -160,7 +160,7 @@ function windowSwitcherMenu() {
             }),
             // Through the Spoon, which adds the raise() that focus() alone does not do
             // when the window being asked for is in another space.
-            fn: () => hs.spoons["hs_window-gt"].focusWindow(window)
+            fn: () => hs.spoons["hs_window-gt"].windowFocus(window)
         }))
 }
 

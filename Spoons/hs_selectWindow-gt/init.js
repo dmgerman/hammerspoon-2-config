@@ -107,7 +107,7 @@ let pendingSnapshots = new Set()   // window ids whose snapshot has been asked f
 let sessionWindows = new Map()
 
 // Only reached when hs_window-gt is not loaded; it owns the same delay as a config setting.
-// See focusWindowById, and focusWindow() in hs_window-gt for the measurements.
+// See focusWindowById, and windowFocus() in hs_window-gt for the measurements.
 const FOCUS_REASSERT_DELAY = 0.3
 let reassertFor = null
 
@@ -710,7 +710,7 @@ function fullscreenScreenLeave(window) {
     // target. It also remembers where the window was on each screen, which brings it back
     // to the same place when it is moved back.
     const helper = hs.spoons ? hs.spoons["hs_window-gt"] : null
-    if (helper && typeof helper.moveToScreen === "function") return helper.moveToScreen("next", window)
+    if (helper && typeof helper.windowToScreenMove === "function") return helper.windowToScreenMove("next", window)
 
     // Otherwise keep the window where it sat within its screen, proportionally.
     const from = current.frame
@@ -741,13 +741,13 @@ function focusWindowById(id) {
     fullscreenScreenLeave(window)
 
     const helper = hs.spoons ? hs.spoons["hs_window-gt"] : null
-    if (helper && typeof helper.focusWindow === "function") return helper.focusWindow(window)
+    if (helper && typeof helper.windowFocus === "function") return helper.windowFocus(window)
 
     // window.focus() makes the window main and brings its application forward with only
     // that window raised, which is what Hammerspoon 2 issue #228 added.
     const accepted = window.focus()
     // raise() as well: focus() alone will not leave a full screen space for another window
-    // of the same application. See focusWindow() in hs_window-gt.
+    // of the same application. See windowFocus() in hs_window-gt.
     window.raise()
 
     // And again once the application has answered the activation, because until then it can
