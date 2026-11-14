@@ -12,12 +12,17 @@ This is a port of the Hammerspoon 1 /hs_kanata/ Spoon to Hammerspoon 2 and JavaS
 
 * Requirements
 
-The Spoon needs =hs.socket=, which released builds of Hammerspoon 2 do not have yet. On those
-builds =start()= fails because =hs.socket= is undefined. A configuration that is also run on
-released builds can load the Spoon only when the module exists:
+The Spoon needs the =hs.socket= module. Released builds of Hammerspoon 2 do not have this
+module yet, and on them =start()= fails because =hs.socket= is undefined. Some development
+builds have an earlier =hs.socket= module with a different API, and =start()= fails on those
+too.
+
+A configuration that is also run on these builds can load the Spoon only when the current
+module is present. Only the current module has =createUDP()=, so the test checks for that
+function:
 
 #+begin_src js
-if (typeof hs.socket !== "undefined") {
+if (typeof hs.socket?.createUDP === "function") {
     const kanata = hs.spoons.load("hs_kanata-gt")
     kanata.start()
 }

@@ -68,9 +68,11 @@ const config = {
 // MARK: - State
 
 let socket = null
-// Whether the socket is connecting or connected. hs.socket's connected() is false while a
-// connection is still being made, and connecting again then only logs a warning.
-let socketActive = false
+// The description from the last "error" event, or null. A "disconnected" event is sent when
+// the connection ends, but it has no description. The description of the error that ended
+// the connection arrives in the "error" event just before it, so it is kept here until
+// "disconnected" arrives.
+let lastError = null
 let reconnectTimer = null
 // Whether start() has been called and stop() has not. A connection that ends while this is
 // false is not retried.
@@ -119,24 +121,60 @@ function messageHandle(msg) {
 
 // MARK: - The connection
 
-// Called once per line while connected, and once with data set to null when the
-// connection ends or cannot be made. Kanata ends every message with a newline, so a last
-// read without one is a message cut short and is ignored.
-function socketCallback(data, tag, error) {
-    if (data === null) {
-        connectionEnded(error)
+// Handles every event from the socket. The Spoon reads one line at a time. It queues a read
+// for one line, and when that line arrives in a "data" event, it queues the read for the
+// next line.
+function socketCallback(event, sock, data) {
+    switch (event) {
+    case "connected":
+        console.log(`[hs_kanata-gt] connected to Kanata at ${config.host}:${config.port}`)
+        failingSince = null
+        // Kanata sends each client a LayerChange message with the current layer as soon as
+        // it connects. The first line read is therefore that message, and the Spoon gets the
+        // layer without requesting it.
+        sock.readUntil("\n")
+        break
+    case "data":
+        // Kanata ends every message with a newline. When Kanata closes the connection in the
+        // middle of a message, hs.socket sends the part received in a last "data" event,
+        // before "disconnected", without the newline. That part is not a complete message,
+        // so it is ignored.
+        if (data[data.length - 1] === 0x0a) lineHandle(hs.socket.decodeText(data))
+        // A function in config.callbacks may have closed the connection. A read queued on a
+        // closed socket is not discarded. It stays in the queue, and the next connection
+        // would then have two reads queued. The next read is therefore queued only while the
+        // socket is connected.
+        if (sock.isConnected) sock.readUntil("\n")
+        break
+    case "error":
+        // An "error" event on its own never changes the socket's state, for example after a
+        // write() while the socket is not connected. A "disconnected" event is sent every
+        // time the connection ends. The Spoon therefore only records the description here,
+        // and acts on the "disconnected" event instead.
+        lastError = data
+        break
+    case "disconnected":
+        connectionEnded(lastError)
+        lastError = null
+        break
+    }
+}
+
+function lineHandle(line) {
+    if (line === null) {
+        console.log("[hs_kanata-gt] ignored a line that is not valid UTF-8")
         return
     }
-    if (data.endsWith("\n")) {
-        const msg = messageParse(data)
-        if (msg) messageHandle(msg)
-        else console.log(`[hs_kanata-gt] ignored a line that is not a Kanata message: ${data.trim()}`)
-    }
-    if (socket && socket.connected()) socket.read("\n")
+    const msg = messageParse(line)
+    if (msg) messageHandle(msg)
+    else console.log(`[hs_kanata-gt] ignored a line that is not a Kanata message: ${line.trim()}`)
 }
 
 function connectionEnded(error) {
-    socketActive = false
+    // disconnect() also sends a "disconnected" event, before it returns. connectionClose()
+    // sets running to false before it calls disconnect(), so this case is recognised here
+    // and is not treated as a failure. connectionClose() removes the layer name itself.
+    if (!running) return
     const endpoint = `${config.host}:${config.port}`
     if (failingSince === null) {
         console.log(`[hs_kanata-gt] no connection to Kanata at ${endpoint}: ${error || "closed by Kanata"}`)
@@ -184,17 +222,29 @@ function connectionAttempt() {
         reconnectTimer.stop()
         reconnectTimer = null
     }
-    if (!socket) socket = hs.socket.create(socketCallback)
-    if (socketActive) return module.exports
+    if (!socket) {
+        socket = hs.socket.create().setCallback(socketCallback)
+        // A read waits until Kanata sends a line, and Kanata sends one only when the layer
+        // changes, which may not happen for hours. hs.socket's read timeout would close the
+        // connection during that time, so it is turned off. Setting it here also means that
+        // a value set in hs.socket.readTimeout does not apply to this socket.
+        socket.readTimeout = 0
+    }
+    // connect() on a socket that is connecting or connected is an error.
+    if (socket.state !== "idle") return module.exports
 
-    socketActive = true
-    socket.connect(config.host, config.port, () => {
-        console.log(`[hs_kanata-gt] connected to Kanata at ${config.host}:${config.port}`)
-        failingSince = null
-    })
-    // Kanata sends a LayerChange for the current layer as soon as a client connects, so
-    // the first read gives the layer without having to ask for it.
-    socket.read("\n")
+    lastError = null
+    socket.connect(config.host, config.port)
+    // connect() reports most failures later, with an "error" event followed by a
+    // "disconnected" event. If the socket is still idle after connect() returns, connect()
+    // did not start a connection, because the host or port is invalid. It reported this in
+    // an "error" event during the call, and no "disconnected" event follows. Retrying cannot
+    // fix an invalid host or port, so the Spoon stops trying and logs the error.
+    if (socket.state === "idle") {
+        running = false
+        console.error(`[hs_kanata-gt] cannot connect to ${config.host}:${config.port}: ${lastError}`)
+        lastError = null
+    }
     return module.exports
 }
 
@@ -205,9 +255,9 @@ function connectionClose() {
         reconnectTimer.stop()
         reconnectTimer = null
     }
-    // disconnect() does not call the read callback, so the layer name is taken down here.
+    // disconnect() sends a "disconnected" event before it returns. connectionEnded() ignores
+    // that event because running is already false, so the layer name is removed here.
     if (socket) socket.disconnect()
-    socketActive = false
     failingSince = null
     layerDisplay(null)
     return module.exports
@@ -221,7 +271,7 @@ function connectionRestart() {
 
 /** Whether the Spoon is connected to Kanata. */
 function connectionIsOpen() {
-    return socket !== null && socket.connected()
+    return socket !== null && socket.isConnected
 }
 
 /**
