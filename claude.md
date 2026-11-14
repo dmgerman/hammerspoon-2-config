@@ -311,6 +311,37 @@ Two rules prevent most leaks in a Spoon:
 PR #366. In a build without it, each reload keeps about 15 MB alive, so restart Hammerspoon 2
 instead when memory matters.
 
+## Cost at realistic size
+
+Before writing a design, estimate what it costs at the sizes and rates it will meet in
+daily use, not in the test that first made it work. A design tried with ten items, or run
+once by hand, can look cheap and still not be.
+
+Work out three numbers:
+
+1. How many objects it holds at once: callbacks, timers, watchers, canvases, AX elements.
+2. How often it does its work: per keystroke, per timer tick, per event, per open.
+3. What each piece of work costs. A walk over every window takes about 0.1 s, and a
+   shell command or a Shortcut starts a process. These are far more than a JavaScript call.
+
+Then check two things:
+
+1. The cost should follow what the user does, not the size of the data or the passing of
+   time. A menu that is opened on one row at a time should not need an object for every
+   row. A value that changes only when a device changes should not be polled every second.
+2. Nothing should be rebuilt or re-read when nothing has changed.
+
+When a design fails either check, look for one with a fixed cost: build on demand, share
+one handler across items, or react to an event instead of polling. If the API leaves no
+such design, say so in a comment, and treat the limitation as a candidate for an upstream
+issue (see the next section).
+
+For example, the clipboard history attached seven context-menu callbacks to each of up to
+110 entries, about 770 in all, and rebuilt them every time its chooser closed. Releasing
+them in bulk made the JavaScriptCore deadlock in upstream issue #375 likely. A second
+chooser listing the seven actions, with a single `onSelect`, would have needed one
+callback.
+
 ## Workarounds, and when to ask upstream
 
 When something cannot be done the obvious way, say so in the code rather than quietly routing
