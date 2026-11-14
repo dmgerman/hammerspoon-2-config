@@ -1523,9 +1523,9 @@ function watchPrompts() {
     if (unwatchPrompts) return
 
     const spoon = interactive()
-    if (!spoon || !spoon.onPromptChange) return
+    if (!spoon || !spoon.promptChangeOn) return
 
-    unwatchPrompts = spoon.onPromptChange((open) => {
+    unwatchPrompts = spoon.promptChangeOn((open) => {
         if (!screenKeys) return
         if (open) screenKeys.suspendKeys()
         else screenKeys.resumeKeys()

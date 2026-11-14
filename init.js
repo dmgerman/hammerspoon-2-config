@@ -2,21 +2,18 @@ console.log("Hey I'm an init.js");
 
 hs.ipc.start();
 
-// hs_interactive-gt provides use(), so it is loaded first and directly, by hs.spoons.load(),
-// which reads only from Spoons/. Every Spoon after it is loaded by one use() call, which
-// searches the directories in interactive.spoonsLoadPath and also applies the Spoon's
-// settings, defines its commands and binds its keys. Skip one with `disabled: true` and
-// reload.
+// hs_interactive-gt provides use(), so it is loaded first and directly, by hs.spoons.load().
+// Every Spoon after it is loaded by one use() call, which also applies the Spoon's settings,
+// defines its commands and binds its keys. Skip one with `disabled: true` and reload.
 const interactive = hs.spoons.load("hs_interactive-gt");
 
-// Two directories hold Spoons, and which one a Spoon is in records who it is for:
+// Hammerspoon 2 loads Spoons only from Spoons/. Two directories hold the Spoons themselves,
+// and which one a Spoon is in records who it is for:
 //
-//   Spoons/     general use: written to be useful to anyone, and publishable as they are.
-//   dmgSpoons/  this machine only: naming particular devices, accounts and files.
+//   hammer2spoons/Spoons/  published: written to be useful to anyone.
+//   dmgSpoons/             this machine only: naming particular devices, accounts and files.
 //
-// hs_interactive-gt searches Spoons/ on its own, that being where Hammerspoon 2 looks.
-// Which further directories exist is this configuration's business, so they are added here.
-interactive.spoonsLoadPath.push("dmgSpoons");
+// Each Spoon in either is linked from Spoons/ by a symbolic link of the same name.
 
 // The icons on the right of the menu bar, pressed from the keyboard. A port of the
 // hs_menubar Spoon in ~/.hammerspoon.
@@ -67,11 +64,11 @@ interactive.use("hs_menubar-gt", {
             fn: () => menubar.peek()
         });
     },
-    keys: {
-        "cmd-ctrl-alt-shift m": "menubar-choose",
-        "cmd-ctrl-alt-shift n": "menubar-choose-deep",
-        "cmd-ctrl-alt-shift b": "menubar-peek"
-    }
+    keys: [
+        [["cmd", "ctrl", "alt", "shift"], "m", "menubar-choose"],
+        [["cmd", "ctrl", "alt", "shift"], "n", "menubar-choose-deep"],
+        [["cmd", "ctrl", "alt", "shift"], "b", "menubar-peek"]
+    ]
 });
 
 interactive.use("hs_countdown-gt", {
@@ -301,9 +298,9 @@ interactive.use("hs_kitty-gt", {
         tab("kitty-tab-neon", "neon", "Switch to the neon tab, opening the tunnel if it is not there.",
             "autossh neon");
     },
-    keys: {
-        "cmd-ctrl-alt k": "kitty-tab-choose"
-    }
+    keys: [
+        [["cmd", "ctrl", "alt"], "k", "kitty-tab-choose"]
+    ]
 });
 
 // Keyboard layouts and input methods, by name rather than by cycling with ⌃Space. A port
@@ -346,10 +343,10 @@ interactive.use("hs_keyboard-gt", {
             fn: () => keyboard.currentShow()
         });
     },
-    keys: {
-        "cmd-ctrl \\": "keyboard-method-toggle",
-        "cmd-ctrl-alt \\": "keyboard-kana-toggle"
-    }
+    keys: [
+        [["cmd", "ctrl"], "\\", "keyboard-method-toggle"],
+        [["cmd", "ctrl", "alt"], "\\", "keyboard-kana-toggle"]
+    ]
 });
 
 // Japanese dictionary lookup and translation, shown in a floating panel. A port of the hs_jp
@@ -466,10 +463,10 @@ interactive.use("hs_clipboard-gt", {
     },
 
     // v1 had these on show_clipboard and toggle_clipboard.
-    keys: {
-        "cmd-ctrl-alt v": "clipboard-show",
-        "cmd-ctrl-alt-shift v": "clipboard-toggle"
-    }
+    keys: [
+        [["cmd", "ctrl", "alt"], "v", "clipboard-show"],
+        [["cmd", "ctrl", "alt", "shift"], "v", "clipboard-toggle"]
+    ]
 });
 
 // Menus are defined once and displayed on any device: on screen by hs_menu-gt, and on the
@@ -598,12 +595,12 @@ interactive.use("hs_emacs-gt", {
         });
     },
     // The chords these had in ~/.hammerspoon. The two editing chords were editWithEmacs's.
-    keys: {
-        "cmd-ctrl .": "emacs-tab-manager",
-        "cmd-ctrl '": "emacs-claude-manager",
-        "cmd-ctrl-alt e": "emacs-edit-selection",
-        "cmd-ctrl-alt-shift e": "emacs-edit-all"
-    }
+    keys: [
+        [["cmd", "ctrl"], ".", "emacs-tab-manager"],
+        [["cmd", "ctrl"], "'", "emacs-claude-manager"],
+        [["cmd", "ctrl", "alt"], "e", "emacs-edit-selection"],
+        [["cmd", "ctrl", "alt", "shift"], "e", "emacs-edit-all"]
+    ]
 });
 
 interactive.use("hs_appleMusic-gt", {
@@ -868,13 +865,13 @@ interactive.use("hs_menu-gt", {
     },
 
     // The same chord shows the menu and dismisses it, since menu-show toggles.
-    keys: {
-        "cmd-ctrl-alt z": "menu-show",
-        "cmd-ctrl-alt m": "menu-show-music",
-        "cmd-ctrl-alt w": "menu-show-whisper",
-        "cmd-ctrl-alt j": "menu-show-jp",
-        "alt w": "menu-show-windows"
-    }
+    keys: [
+        [["cmd", "ctrl", "alt"], "z", "menu-show"],
+        [["cmd", "ctrl", "alt"], "m", "menu-show-music"],
+        [["cmd", "ctrl", "alt"], "w", "menu-show-whisper"],
+        [["cmd", "ctrl", "alt"], "j", "menu-show-jp"],
+        [["alt"], "w", "menu-show-windows"]
+    ]
 });
 
 // setMenu runs through `after`, which use() calls before the Spoon's start(), so every
@@ -1063,9 +1060,9 @@ interactive.use("hs_window-gt", {
             }
         });
     },
-    keys: {
-        "alt m": "window-maximize"
-    }
+    keys: [
+        [["alt"], "m", "window-maximize"]
+    ]
 });
 
 // Switching between windows, as hs_select_window did in the Hammerspoon 1 configuration.
@@ -1140,11 +1137,11 @@ interactive.use("hs_selectWindow-gt", {
         application("window-select-kitty", "kitty", "net.kovidgoyal.kitty");
         application("window-select-chrome", "Google Chrome", "com.google.Chrome");
     },
-    keys: {
-        "alt e": "window-select-emacs",
-        "alt k": "window-select-kitty",
-        "alt c": "window-select-chrome"
-    }
+    keys: [
+        [["alt"], "e", "window-select-emacs"],
+        [["alt"], "k", "window-select-kitty"],
+        [["alt"], "c", "window-select-chrome"]
+    ]
 });
 
 // Dictation. A port of the hs_whisperDictation spoon in ~/.hammerspoon, carrying over what
@@ -1374,16 +1371,16 @@ interactive.use("hs_whisper-gt", {
     // so they have to be given up there first: a hotkey is registered system-wide, and with
     // both running whichever registered first wins. Comment out
     // dmg_load_whisper_dictation() in dmg-functions.lua.
-    keys: {
-        "cmd-ctrl return": "whisper-transcribe-toggle",
-        "cmd-ctrl-alt return": "whisper-transcribe-to-clipboard-toggle",
-        "cmd-ctrl-alt-shift return": "whisper-transcribe-to-processor-toggle",
+    keys: [
+        [["cmd", "ctrl"], "return", "whisper-transcribe-toggle"],
+        [["cmd", "ctrl", "alt"], "return", "whisper-transcribe-to-clipboard-toggle"],
+        [["cmd", "ctrl", "alt", "shift"], "return", "whisper-transcribe-to-processor-toggle"],
         // The keypad's Enter key, alone. Taken from every application, so it no longer
         // types a return anywhere while Hammerspoon 2 is running.
-        "padenter": "whisper-transcribe-to-processor-toggle",
-        "cmd-ctrl-alt ;": "whisper-language-select",
-        "cmd-ctrl-alt f": "whisper-filter-select"
-    }
+        [[], "padenter", "whisper-transcribe-to-processor-toggle"],
+        [["cmd", "ctrl", "alt"], ";", "whisper-language-select"],
+        [["cmd", "ctrl", "alt"], "f", "whisper-filter-select"]
+    ]
 });
 
 // The active Kanata layer, shown on every screen while it is not the base layer. A port of
@@ -1556,23 +1553,23 @@ interactive.define({
 // Hammerspoon 1 binds while both are running. The three below are safe: version 1 takes
 // only alt-tab and alt-b of the bare Option chords, in all_windows and
 // first_window_per_app. Check dmg-functions.lua before adding another.
-interactive.setKeys({
-    "cmd-ctrl-alt x": "commands-execute",
-    "cmd-ctrl-alt r": "hammerspoon-reload",
-    "cmd-ctrl-alt c": "hammerspoon-console-toggle",
+interactive.keysSet([
+    [["cmd", "ctrl", "alt"], "x", "commands-execute"],
+    [["cmd", "ctrl", "alt"], "r", "hammerspoon-reload"],
+    [["cmd", "ctrl", "alt"], "c", "hammerspoon-console-toggle"],
 
     // alt-0 attaches the focused window to a number key; alt-1 to alt-9 then focus the
     // windows attached to them. Bound by hs_window-gt as they are attached.
-    "alt 0": "window-attach-to-key",
+    [["alt"], "0", "window-attach-to-key"],
 
     // The window switcher, where hs_select_window had it in the version 1 configuration.
-    "alt b": "window-select",
-    "alt tab": "window-select-application",
-    "alt m": "window-maximize",
-    "alt v": "window-vertical-maximize",
+    [["alt"], "b", "window-select"],
+    [["alt"], "tab", "window-select-application"],
+    [["alt"], "m", "window-maximize"],
+    [["alt"], "v", "window-vertical-maximize"],
     // alt-t in the version 1 configuration too.
-    "alt t": "time-show"
-});
+    [["alt"], "t", "time-show"]
+]);
 
 interactive.use.report();
 
