@@ -1079,7 +1079,10 @@ function loadSpoon(name) {
     const directories = spoonsLoadPathGet()
 
     for (const directory of directories) {
-        if (!hs.fs.isDirectory(`${hs.appinfo.configDir}/${directory}/${name}`)) continue
+        // A Spoon is a directory holding spoon.json, as hs.spoons.load() requires. Asking
+        // for spoon.json rather than for a directory also finds a Spoon reached through a
+        // symbolic link: hs.fs.isDirectory() does not follow links, and says false for one.
+        if (!hs.fs.exists(`${hs.appinfo.configDir}/${directory}/${name}/spoon.json`)) continue
 
         // Not wrapped in try: a Spoon that is present but throws while loading is an error
         // to report, not a reason to continue searching and then report it as missing.
