@@ -824,43 +824,43 @@ interactive.use("hs_menu-gt", {
         interactive.define({
             name: "menu-show",
             doc: "Show the main menu on screen, where it was last left.",
-            fn: () => menu.showOnScreen(menus.rootMenu, { name: "Root" })
+            fn: () => menu.onScreenShow(menus.rootMenu, { name: "Root" })
         });
 
         interactive.define({
             name: "menu-show-buses",
             doc: "Show the bus menu on screen.",
-            fn: () => menu.showOnScreen(menus.busMenu, { name: "Buses" })
+            fn: () => menu.onScreenShow(menus.busMenu, { name: "Buses" })
         });
 
         interactive.define({
             name: "menu-show-windows",
             doc: "Show the window menu on screen.",
-            fn: () => menu.showOnScreen(menus.windowMenu, { name: "Windows" })
+            fn: () => menu.onScreenShow(menus.windowMenu, { name: "Windows" })
         });
 
         interactive.define({
             name: "menu-show-music",
             doc: "Show the music menu on screen.",
-            fn: () => menu.showOnScreen(menus.musicMenu, { name: "Music" })
+            fn: () => menu.onScreenShow(menus.musicMenu, { name: "Music" })
         });
 
         interactive.define({
             name: "menu-show-whisper",
             doc: "Show the dictation menu on screen.",
-            fn: () => menu.showOnScreen(menus.whisperMenu, { name: "Whisper" })
+            fn: () => menu.onScreenShow(menus.whisperMenu, { name: "Whisper" })
         });
 
         interactive.define({
             name: "menu-show-jp",
             doc: "Show the Japanese menu on screen.",
-            fn: () => menu.showOnScreen(menus.jpMenu, { name: "Japanese" })
+            fn: () => menu.onScreenShow(menus.jpMenu, { name: "Japanese" })
         });
 
         interactive.define({
             name: "menu-hide",
             doc: "Dismiss the on-screen menu.",
-            fn: () => menu.hideScreen()
+            fn: () => menu.onScreenHide()
         });
     },
 

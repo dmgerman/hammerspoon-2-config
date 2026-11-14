@@ -385,7 +385,7 @@ function openRoot(record) {
         )
         return
     }
-    record.session = menu().openSession(chosen.menu, deckPresenter(record), { name: chosen.name })
+    record.session = menu().sessionOpen(chosen.menu, deckPresenter(record), { name: chosen.name })
 }
 
 function attach(device) {
