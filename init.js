@@ -71,53 +71,6 @@ interactive.use("hs_menubar-gt", {
     ]
 });
 
-interactive.use("hs_countdown-gt", {
-    config: {
-        defaultLenMinutes: 25,
-        alertSound: "Sonar"
-    },
-    commands: (interactive, countDown) => {
-        interactive.define({
-            name: "countdown-start",
-            doc: "Start a countdown for the default number of minutes.",
-            fn: () => countDown.startFor()
-        });
-
-        interactive.define({
-            name: "countdown-start-for",
-            doc: "Start a countdown for a given number of minutes.",
-            interactive: [{ name: "minutes", reader: interactive.readers.number.prompted, default: 25 }],
-            fn: (minutes) => countDown.startFor(minutes)
-        });
-
-        interactive.define({
-            name: "countdown-start-until",
-            doc: "Start a countdown ending at a time of day, as hh:mm on a 24-hour clock, or h:mm am / pm.",
-            interactive: [{ name: "time", reader: interactive.readers.string.prompted, default: "10:30" }],
-            fn: (time) => countDown.startUntil(time)
-        });
-
-        interactive.define({
-            name: "countdown-pause-or-resume",
-            doc: "Pause a running countdown, or resume a paused one.",
-            fn: () => countDown.pauseOrResume()
-        });
-
-        interactive.define({
-            name: "countdown-cancel",
-            doc: "Cancel the running countdown.",
-            fn: () => countDown.cancel()
-        });
-
-        interactive.define({
-            name: "countdown-progress-set",
-            doc: "Move the running countdown to a point in its progress, 0.0 to 1.0.",
-            interactive: [{ name: "progress", reader: interactive.readers.number.prompted, default: 0.5 }],
-            fn: (progress) => countDown.setProgress(progress)
-        });
-    }
-});
-
 interactive.use("hs_time-gt", {
     // Carried over from dmg_load_spoon_hs_time() in ~/.hammerspoon/dmg-functions.lua.
     // width was 1000 there to fit this format; "full" spans the screen instead, so it
@@ -615,6 +568,62 @@ interactive.use("hs_menu-gt", {
         [["cmd", "ctrl", "alt"], "w", "menu-show-whisper"],
         [["cmd", "ctrl", "alt"], "j", "menu-show-jp"],
         [["alt"], "w", "menu-show-windows"]
+    ]
+});
+
+interactive.use("hs_countdown-gt", {
+    config: {
+        defaultLenMinutes: 25,
+        alertSound: "Sonar"
+    },
+    commands: (interactive, countDown) => {
+        interactive.define({
+            name: "countdown-start",
+            doc: "Start a countdown for the default number of minutes.",
+            fn: () => countDown.startFor()
+        });
+
+        interactive.define({
+            name: "countdown-start-for",
+            doc: "Start a countdown for a given number of minutes.",
+            interactive: [{ name: "minutes", reader: interactive.readers.number.prompted, default: 25 }],
+            fn: (minutes) => countDown.startFor(minutes)
+        });
+
+        interactive.define({
+            name: "countdown-start-until",
+            doc: "Start a countdown ending at a time of day, as hh:mm on a 24-hour clock, or h:mm am / pm.",
+            interactive: [{ name: "time", reader: interactive.readers.string.prompted, default: "10:30" }],
+            fn: (time) => countDown.startUntil(time)
+        });
+
+        interactive.define({
+            name: "countdown-pause-or-resume",
+            doc: "Pause a running countdown, or resume a paused one.",
+            fn: () => countDown.pauseToggle()
+        });
+
+        interactive.define({
+            name: "countdown-cancel",
+            doc: "Cancel the running countdown.",
+            fn: () => countDown.cancel()
+        });
+
+        interactive.define({
+            name: "countdown-progress-set",
+            doc: "Move the running countdown to a point in its progress, 0.0 to 1.0.",
+            interactive: [{ name: "progress", reader: interactive.readers.number.prompted, default: 0.5 }],
+            fn: (progress) => countDown.progressSet(progress)
+        });
+
+        interactive.define({
+            name: "countdown-menu-show",
+            doc: "Show the countdown menu on screen.",
+            fn: () => countDown.menuShow()
+        });
+    },
+    keys: [
+        [["cmd", "ctrl", "alt"], "t", "countdown-menu-show"]
     ]
 });
 
