@@ -611,12 +611,6 @@ interactive.use("hs_menu-gt", {
         alpha: 0.7
     },
 
-    // The letters answer immediately; the window is only drawn when half a second has
-    // passed without one being pressed. Most presses are from memory and never need it.
-    after: (menu) => {
-        menu.config.screen.showDelay = 0.5;
-    },
-
     commands: (interactive, menu) => {
         interactive.define({
             name: "menu-show",
@@ -892,7 +886,13 @@ interactive.use("hs_windowfilter-gt")
 // through which all of them pass. A command here is a name and a docstring over it.
 interactive.use("hs_window-gt", {
     commands: (interactive, win) => {
-        // Most take the focused window, prompting only when there is none.
+        // hs_window-gt's exported functions read an omitted argument themselves: the focused
+        // window, or a window chosen in a chooser when none is focused. So does every other
+        // argument they take, such as the second window of a swap. The commands therefore
+        // call them without arguments.
+        const command = (name, doc, fn) => interactive.define({ name: name, doc: doc, fn: fn });
+
+        // A window method, not a function of the Spoon, so it reads its window here.
         const onWindow = (name, doc, fn) => interactive.define({
             name: name,
             doc: doc,
@@ -900,130 +900,70 @@ interactive.use("hs_window-gt", {
             fn: fn
         });
 
-        onWindow("window-maximize", "Fill the screen with a window.", (w) => win.maximize(w));
-        onWindow("window-left-half", "Move a window to the left half of its screen.", (w) => win.leftHalf(w));
-        onWindow("window-right-half", "Move a window to the right half of its screen.", (w) => win.rightHalf(w));
-        onWindow("window-top-half", "Move a window to the top half of its screen.", (w) => win.topHalf(w));
-        onWindow("window-bottom-half", "Move a window to the bottom half of its screen.", (w) => win.bottomHalf(w));
-        onWindow("window-left-third", "Move a window to the left third of its screen.", (w) => win.leftThird(w));
-        onWindow("window-center-third", "Move a window to the middle third of its screen.", (w) => win.centerThird(w));
-        onWindow("window-right-third", "Move a window to the right third of its screen.", (w) => win.rightThird(w));
-        onWindow("window-left-two-thirds", "Move a window to the left two thirds of its screen.", (w) => win.leftTwoThirds(w));
-        onWindow("window-right-two-thirds", "Move a window to the right two thirds of its screen.", (w) => win.rightTwoThirds(w));
-        onWindow("window-top-left", "Move a window to the top left quarter of its screen.", (w) => win.topLeft(w));
-        onWindow("window-top-right", "Move a window to the top right quarter of its screen.", (w) => win.topRight(w));
-        onWindow("window-bottom-left", "Move a window to the bottom left quarter of its screen.", (w) => win.bottomLeft(w));
-        onWindow("window-bottom-right", "Move a window to the bottom right quarter of its screen.", (w) => win.bottomRight(w));
-        onWindow("window-center", "Centre a window on its screen, keeping its size.", (w) => win.center(w));
+        command("window-maximize", "Fill the screen with a window.", () => win.maximize());
+        command("window-left-half", "Move a window to the left half of its screen.", () => win.leftHalf());
+        command("window-right-half", "Move a window to the right half of its screen.", () => win.rightHalf());
+        command("window-top-half", "Move a window to the top half of its screen.", () => win.topHalf());
+        command("window-bottom-half", "Move a window to the bottom half of its screen.", () => win.bottomHalf());
+        command("window-left-third", "Move a window to the left third of its screen.", () => win.leftThird());
+        command("window-center-third", "Move a window to the middle third of its screen.", () => win.centerThird());
+        command("window-right-third", "Move a window to the right third of its screen.", () => win.rightThird());
+        command("window-left-two-thirds", "Move a window to the left two thirds of its screen.", () => win.leftTwoThirds());
+        command("window-right-two-thirds", "Move a window to the right two thirds of its screen.", () => win.rightTwoThirds());
+        command("window-top-left", "Move a window to the top left quarter of its screen.", () => win.topLeft());
+        command("window-top-right", "Move a window to the top right quarter of its screen.", () => win.topRight());
+        command("window-bottom-left", "Move a window to the bottom left quarter of its screen.", () => win.bottomLeft());
+        command("window-bottom-right", "Move a window to the bottom right quarter of its screen.", () => win.bottomRight());
+        command("window-center", "Centre a window on its screen, keeping its size.", () => win.center());
 
-        onWindow("window-vertical-maximize", "Fill the screen's height, keeping the width.", (w) => win.verticalMaximize(w));
-        onWindow("window-horizontal-maximize", "Fill the screen's width, keeping the height.", (w) => win.horizontalMaximize(w));
-        onWindow("window-half-height", "Halve a window's height, keeping the top edge.", (w) => win.halfHeight(w));
-        onWindow("window-half-width", "Halve a window's width, keeping the left edge.", (w) => win.halfWidth(w));
+        command("window-vertical-maximize", "Fill the screen's height, keeping the width.", () => win.verticalMaximize());
+        command("window-horizontal-maximize", "Fill the screen's width, keeping the height.", () => win.horizontalMaximize());
+        command("window-half-height", "Halve a window's height, keeping the top edge.", () => win.halfHeight());
+        command("window-half-width", "Halve a window's width, keeping the left edge.", () => win.halfWidth());
 
-        onWindow("window-move-by-own-size-left", "Move a window left by its own width.", (w) => win.moveByOwnSize("left", w));
-        onWindow("window-move-by-own-size-right", "Move a window right by its own width.", (w) => win.moveByOwnSize("right", w));
-        onWindow("window-move-by-own-size-up", "Move a window up by its own height.", (w) => win.moveByOwnSize("up", w));
-        onWindow("window-move-by-own-size-down", "Move a window down by its own height.", (w) => win.moveByOwnSize("down", w));
+        command("window-move-by-own-size-left", "Move a window left by its own width.", () => win.moveByOwnSize("left"));
+        command("window-move-by-own-size-right", "Move a window right by its own width.", () => win.moveByOwnSize("right"));
+        command("window-move-by-own-size-up", "Move a window up by its own height.", () => win.moveByOwnSize("up"));
+        command("window-move-by-own-size-down", "Move a window down by its own height.", () => win.moveByOwnSize("down"));
 
-        onWindow("window-to-screen-move-next", "Move a window to the next screen.", (w) => win.windowToScreenMove("next", w));
-        onWindow("window-to-screen-move-previous", "Move a window to the previous screen.", (w) => win.windowToScreenMove("previous", w));
-        onWindow("window-with-previous-swap", "Swap a window's position with the window behind it.", (w) => win.windowWithPreviousSwap(w));
-        onWindow("window-to-back-send", "Put a window behind all the others.", (w) => win.windowToBackSend(w));
-        onWindow("mouse-window-center", "Put the pointer in the middle of a window.", (w) => win.mouseWindowCenter(w));
-        onWindow("window-info", "Show the application, title, screen and frame of a window.", (w) => win.info(w));
+        command("window-to-screen-move-next", "Move a window to the next screen.", () => win.windowToScreenMove("next"));
+        command("window-to-screen-move-previous", "Move a window to the previous screen.", () => win.windowToScreenMove("previous"));
+        command("window-with-previous-swap", "Swap a window's position with the window behind it.", () => win.windowWithPreviousSwap());
+        command("window-to-back-send", "Put a window behind all the others.", () => win.windowToBackSend());
+        command("mouse-window-center", "Put the pointer in the middle of a window.", () => win.mouseWindowCenter());
+        command("window-info", "Show the application, title, screen and frame of a window.", () => win.info());
 
-        onWindow("window-screenshot", "Copy a window to the clipboard and save it as a PNG.", (w) => win.screenshot(w));
+        command("window-screenshot", "Copy a window to the clipboard and save it as a PNG.", () => win.screenshot());
 
         onWindow("window-fullscreen-toggle", "Enter or leave fullscreen for a window.", (w) => w.toggleFullscreen());
         onWindow("window-minimize", "Minimize a window.", (w) => w.minimize());
 
-        // Two windows at a time. The second is always asked for, and the window the command
-        // started on is left out of the choices, since neither operation means anything
-        // with one window named twice.
-        const onTwoWindows = (name, doc, fn) => interactive.define({
-            name: name,
-            doc: doc,
-            interactive: [
-                { name: "window", reader: interactive.readers.window.auto },
-                {
-                    name: "other",
-                    reader: interactive.readers.window.prompted,
-                    includeCurrent: false
-                }
-            ],
-            fn: fn
-        });
+        command("window-tile-with", "Put a chosen window on the left half of this window's screen, and this one on the right.",
+            () => win.tileWith());
+        command("window-with-window-swap", "Exchange this window's position and size with a chosen window's.",
+            () => win.windowWithWindowSwap());
 
-        onTwoWindows("window-tile-with", "Put a chosen window on the left half of this window's screen, and this one on the right.",
-            (w, other) => win.tileWith(other, w));
-        onTwoWindows("window-with-window-swap", "Exchange this window's position and size with a chosen window's.",
-            (w, other) => win.windowWithWindowSwap(other, w));
+        command("window-undo", "Put a window back where it was. Again to go further back.", () => win.undo());
 
-        interactive.define({
-            name: "window-undo",
-            doc: "Put a window back where it was. Again to go further back.",
-            fn: () => win.undo()
-        });
+        command("window-redo", "Cancel a run of window-undo.", () => win.redo());
 
-        interactive.define({
-            name: "window-redo",
-            doc: "Cancel a run of window-undo.",
-            fn: () => win.redo()
-        });
+        command("window-previous", "Focus the window that had focus before this one.", () => win.windowPrevious());
 
-        interactive.define({
-            name: "window-previous",
-            doc: "Focus the window that had focus before this one.",
-            fn: () => win.windowPrevious()
-        });
+        command("mouse-window-center-next", "Put the pointer in the middle of the next window.", () => win.mouseWindowCenterNext());
 
-        interactive.define({
-            name: "mouse-window-center-next",
-            doc: "Put the pointer in the middle of the next window.",
-            fn: () => win.mouseWindowCenterNext()
-        });
+        command("mouse-screen-center", "Put the pointer in the middle of the focused window's screen.", () => win.mouseScreenCenter());
 
-        interactive.define({
-            name: "mouse-screen-center",
-            doc: "Put the pointer in the middle of the focused window's screen.",
-            fn: () => win.mouseScreenCenter()
-        });
+        // hs_window-gt waits for the number key itself, by capturing the next key press.
+        command("key-to-window-attach", "Attach a window to a number key, so that key with alt focuses it from then on.", () => win.keyToWindowAttach());
 
-        // The Spoon asks for the number key itself, by capturing the next key press, so
-        // there is no parameter for it and nothing takes the focus away from the window
-        // being attached.
-        onWindow("key-to-window-attach",
-                 "Attach a window to a number key, so that key with alt focuses it from then on.",
-                 (w) => win.keyToWindowAttach(w));
+        command("keys-all-detach", "Release every number key a window has been attached to.", () => win.keysAllDetach());
 
-        interactive.define({
-            name: "keys-all-detach",
-            doc: "Release every number key a window has been attached to.",
-            fn: () => win.keysAllDetach()
-        });
+        command("mouse-screen-center-next", "Put the pointer in the middle of the next screen.", () => win.mouseScreenCenterNext());
 
-        interactive.define({
-            name: "mouse-screen-center-next",
-            doc: "Put the pointer in the middle of the next screen.",
-            fn: () => win.mouseScreenCenterNext()
-        });
+        command("window-isolation-toggle", "Dim everything except the focused window, or stop dimming.", () => win.isolationToggle());
 
-        interactive.define({
-            name: "window-isolation-toggle",
-            doc: "Dim everything except the focused window, or stop dimming.",
-            fn: () => win.isolationToggle()
-        });
-
-        interactive.define({
-            name: "window-fraction-width",
-            doc: "Set a window's width to a fraction of the screen: 2 is half, 3 a third.",
-            interactive: [
-                { name: "denominator", reader: interactive.readers.number.prompted, default: 2 },
-                { name: "window", reader: interactive.readers.window.auto }
-            ],
-            fn: (denominator, w) => win.fractionWidth(denominator, w)
-        });
+        command("window-fraction-width", "Set a window's width to a fraction of its screen, chosen from 1/2 to 1/8.",
+            () => win.fractionWidth());
 
         interactive.define({
             name: "window-focus",
@@ -1032,22 +972,8 @@ interactive.use("hs_window-gt", {
             fn: (w) => w.focus()
         });
 
-        interactive.define({
-            name: "window-to-screen-move",
-            doc: "Move a window to a chosen screen, keeping its relative position and size.",
-            interactive: [
-                { name: "window", reader: interactive.readers.window.auto },
-                // Moving to the screen it is already on is not a move, and a screen showing
-                // a fullscreen window has no room for it.
-                {
-                    name: "screen",
-                    reader: interactive.readers.screen.prompted,
-                    includeCurrent: false,
-                    includeFullscreen: false
-                }
-            ],
-            fn: (w, screen) => win.windowToScreenMove(screen, w)
-        });
+        command("window-to-screen-move", "Move a window to a chosen screen, keeping its relative position and size.",
+            () => win.windowToScreenMove());
     },
     keys: [
         [["alt"], "m", "window-maximize"]
