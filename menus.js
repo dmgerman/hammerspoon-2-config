@@ -305,18 +305,10 @@ const chromeMenu = [
 
 // MARK: - Clipboard
 //
-// The history itself is a chooser, so the button that opens it closes the on-screen menu
-// first, as Choose album does. The rest change the history in place and leave the menu up.
+// hs_clipboard-gt provides the menu itself. A function, so that it is read when the menu
+// opens, after the Spoon has loaded.
 
-const clipboardMenu = [
-    {
-        label: "History", icon: "symbol:list.bullet", key: "v",
-        command: "clipboard-show", navigate: "stay", keepOpen: false
-    },
-    stays({ label: "Paste-on-select", icon: "symbol:arrow.down.doc", key: "s", command: "clipboard-paste-on-select-toggle" }),
-    stays({ label: "Drop last", icon: "symbol:delete.left", key: "d", command: "clipboard-last-delete" }),
-    stays({ label: "Clear all", icon: "symbol:trash", key: "c", command: "clipboard-clear" })
-]
+const clipboardMenu = () => hs.spoons["hs_clipboard-gt"].menu
 
 // Dictation, through hs_whisper-gt. The keys follow the commands' own words: t, c and p for
 // the three ways to transcribe, l and f for the two choosers that also have chords.
