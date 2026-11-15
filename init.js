@@ -603,33 +603,101 @@ interactive.use("hs_emacs-gt", {
     ]
 });
 
+interactive.use("hs_menu-gt", {
+    // `config` is merged over the Spoon's own, one key deep, so top-level settings belong
+    // here and anything nested — config.screen — has to go in `after` instead, or the
+    // whole nested object would be replaced.
+    config: {
+        alpha: 0.7
+    },
+
+    // The letters answer immediately; the window is only drawn when half a second has
+    // passed without one being pressed. Most presses are from memory and never need it.
+    after: (menu) => {
+        menu.config.screen.showDelay = 0.5;
+    },
+
+    commands: (interactive, menu) => {
+        interactive.define({
+            name: "menu-show",
+            doc: "Show the main menu on screen, where it was last left.",
+            fn: () => menu.onScreenShow(menus.rootMenu, { name: "Root" })
+        });
+
+        interactive.define({
+            name: "menu-show-buses",
+            doc: "Show the bus menu on screen.",
+            fn: () => menu.onScreenShow(menus.busMenu, { name: "Buses" })
+        });
+
+        interactive.define({
+            name: "menu-show-windows",
+            doc: "Show the window menu on screen.",
+            fn: () => menu.onScreenShow(menus.windowMenu, { name: "Windows" })
+        });
+
+        interactive.define({
+            name: "menu-show-music",
+            doc: "Show the music menu on screen.",
+            fn: () => menu.onScreenShow(menus.musicMenu, { name: "Music" })
+        });
+
+        interactive.define({
+            name: "menu-show-whisper",
+            doc: "Show the dictation menu on screen.",
+            fn: () => menu.onScreenShow(menus.whisperMenu, { name: "Whisper" })
+        });
+
+        interactive.define({
+            name: "menu-show-jp",
+            doc: "Show the Japanese menu on screen.",
+            fn: () => menu.onScreenShow(menus.jpMenu, { name: "Japanese" })
+        });
+
+        interactive.define({
+            name: "menu-hide",
+            doc: "Dismiss the on-screen menu.",
+            fn: () => menu.onScreenHide()
+        });
+    },
+
+    // The same chord shows the menu and dismisses it, since menu-show toggles.
+    keys: [
+        [["cmd", "ctrl", "alt"], "z", "menu-show"],
+        [["cmd", "ctrl", "alt"], "m", "menu-show-music"],
+        [["cmd", "ctrl", "alt"], "w", "menu-show-whisper"],
+        [["cmd", "ctrl", "alt"], "j", "menu-show-jp"],
+        [["alt"], "w", "menu-show-windows"]
+    ]
+});
+
 interactive.use("hs_appleMusic-gt", {
     commands: (interactive, music) => {
         const command = (name, doc, fn) => interactive.define({ name: name, doc: doc, fn: fn });
 
-        command("appleMusic-play-pause", "Play or pause Apple Music.", () => music.togglePlayPause());
+        command("appleMusic-play-pause", "Play or pause Apple Music.", () => music.playPauseToggle());
         command("appleMusic-play", "Start or resume playing in Apple Music.", () => music.play());
         // Pauses rather than stopping: after a stop, playing again restarts the album.
         command("appleMusic-pause", "Pause Apple Music, if it is playing.", () => {
-            if (music.isPlaying()) music.togglePlayPause();
+            if (music.isPlaying()) music.playPauseToggle();
         });
-        command("appleMusic-track-next", "Skip to the next track.", () => music.nextTrack());
-        command("appleMusic-track-previous", "Go back to the previous track.", () => music.previousTrack());
-        command("appleMusic-album-next", "Skip forward to the next album.", () => music.nextAlbum());
-        command("appleMusic-album-previous", "Skip back to the previous album.", () => music.previousAlbum());
-        command("appleMusic-track-current-show", "Show the track playing, and copy it.", () => music.showCurrentTrack());
-        command("appleMusic-volume-show", "Show Apple Music's volume.", () => music.showVolume());
+        command("appleMusic-track-next", "Skip to the next track.", () => music.trackNext());
+        command("appleMusic-track-previous", "Go back to the previous track.", () => music.trackPrevious());
+        command("appleMusic-album-next", "Skip forward to the next album.", () => music.albumNext());
+        command("appleMusic-album-previous", "Skip back to the previous album.", () => music.albumPrevious());
+        command("appleMusic-track-current-show", "Show the track playing, and copy it.", () => music.currentTrackShow());
+        command("appleMusic-volume-show", "Show Apple Music's volume.", () => music.volumeShow());
         command("appleMusic-focus", "Bring Apple Music forward.", () => music.focus());
-        command("appleMusic-album-random-play", "Play a random album from the list.", () => music.playRandomAlbum());
+        command("appleMusic-album-random-play", "Play a random album from the list.", () => music.albumRandomPlay());
         interactive.define({
             name: "appleMusic-album-choose",
             doc: "Choose an album from the list and play it.",
             // Opens a chooser, so it waits for the command chooser to close first.
             runDelay: 0.05,
-            fn: () => music.chooseAlbum()
+            fn: () => music.albumChoose()
         });
-        command("appleMusic-album-current-add-to-music-file", "Add the album playing to the list.", () => music.addCurrentAlbum());
-        command("appleMusic-auto-play-toggle", "Turn auto-play on or off.", () => music.toggleAutoPlay());
+        command("appleMusic-current-album-add", "Add the album playing to the list.", () => music.currentAlbumAdd());
+        command("appleMusic-auto-play-toggle", "Turn auto-play on or off.", () => music.autoPlayToggle());
 
         // The system's output volume, not Music's own. The prompt opens showing the volume
         // now, and refuses anything outside 0 to 100 rather than clamping it silently.
@@ -665,14 +733,14 @@ interactive.use("hs_appleMusic-gt", {
             name: "appleMusic-volume-adjust",
             doc: "Change Apple Music's volume by an amount, which may be negative.",
             interactive: [{ name: "delta", reader: interactive.readers.number.prompted, default: 10 }],
-            fn: (delta) => music.adjustVolume(delta)
+            fn: (delta) => music.volumeAdjust(delta)
         });
 
         interactive.define({
             name: "appleMusic-volume-set",
             doc: "Set Apple Music's volume, 0 to 100.",
             interactive: [{ name: "level", reader: interactive.readers.number.prompted, default: 50 }],
-            fn: (level) => music.setVolume(level)
+            fn: (level) => music.volumeSet(level)
         });
 
         interactive.define({
@@ -682,7 +750,7 @@ interactive.use("hs_appleMusic-gt", {
                 { name: "band", reader: interactive.readers.string.prompted },
                 { name: "album", reader: interactive.readers.string.prompted }
             ],
-            fn: (band, album) => music.playAlbum(band, album)
+            fn: (band, album) => music.albumPlay(band, album)
         });
     }
 });
@@ -804,74 +872,6 @@ interactive.use("hs_hass-gt", {
             fn: () => hass.deskAmpToggle()
         });
     }
-});
-
-interactive.use("hs_menu-gt", {
-    // `config` is merged over the Spoon's own, one key deep, so top-level settings belong
-    // here and anything nested — config.screen — has to go in `after` instead, or the
-    // whole nested object would be replaced.
-    config: {
-        alpha: 0.7
-    },
-
-    // The letters answer immediately; the window is only drawn when half a second has
-    // passed without one being pressed. Most presses are from memory and never need it.
-    after: (menu) => {
-        menu.config.screen.showDelay = 0.5;
-    },
-
-    commands: (interactive, menu) => {
-        interactive.define({
-            name: "menu-show",
-            doc: "Show the main menu on screen, where it was last left.",
-            fn: () => menu.onScreenShow(menus.rootMenu, { name: "Root" })
-        });
-
-        interactive.define({
-            name: "menu-show-buses",
-            doc: "Show the bus menu on screen.",
-            fn: () => menu.onScreenShow(menus.busMenu, { name: "Buses" })
-        });
-
-        interactive.define({
-            name: "menu-show-windows",
-            doc: "Show the window menu on screen.",
-            fn: () => menu.onScreenShow(menus.windowMenu, { name: "Windows" })
-        });
-
-        interactive.define({
-            name: "menu-show-music",
-            doc: "Show the music menu on screen.",
-            fn: () => menu.onScreenShow(menus.musicMenu, { name: "Music" })
-        });
-
-        interactive.define({
-            name: "menu-show-whisper",
-            doc: "Show the dictation menu on screen.",
-            fn: () => menu.onScreenShow(menus.whisperMenu, { name: "Whisper" })
-        });
-
-        interactive.define({
-            name: "menu-show-jp",
-            doc: "Show the Japanese menu on screen.",
-            fn: () => menu.onScreenShow(menus.jpMenu, { name: "Japanese" })
-        });
-
-        interactive.define({
-            name: "menu-hide",
-            doc: "Dismiss the on-screen menu.",
-            fn: () => menu.onScreenHide()
-        });
-    },
-
-    // The same chord shows the menu and dismisses it, since menu-show toggles.
-    keys: [
-        [["cmd", "ctrl", "alt"], "z", "menu-show"],
-        [["cmd", "ctrl", "alt"], "m", "menu-show-music"],
-        [["cmd", "ctrl", "alt"], "w", "menu-show-whisper"],
-        [["cmd", "ctrl", "alt"], "j", "menu-show-jp"],
-        [["alt"], "w", "menu-show-windows"]
-    ]
 });
 
 // setMenu runs through `after`, which use() calls before the Spoon's start(), so every

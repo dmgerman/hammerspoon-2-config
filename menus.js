@@ -375,44 +375,17 @@ const jpMenu = [
 //
 // The order follows largeMenu in dmg-streamdeck.lua.
 
-// Apple Music. The letters are the ones the Hammerspoon 1 menu used, and the four that
-// were shift-variants there are capitals here: b/B for track and album back, n/N forward,
-// u/U for a coarse and a fine volume rise, d/D for the fall.
-const musicMenu = [
-    { label: "Play/Pause", icon: "symbol:playpause.fill", key: "p", command: "appleMusic-play-pause", keepOpen: false },
-    { label: "Prev track", icon: "symbol:backward.fill", key: "b", command: "appleMusic-track-previous" },
-    { label: "Next track", icon: "symbol:forward.fill", key: "n", command: "appleMusic-track-next" },
-    { label: "Prev album", icon: "symbol:backward.end.fill", key: "B", command: "appleMusic-album-previous" },
-    { label: "Next album", icon: "symbol:forward.end.fill", key: "N", command: "appleMusic-album-next" },
-    { label: "Now playing", icon: "symbol:info.circle", key: "i", command: "appleMusic-track-current-show", keepOpen: false },
-
-    { label: "Volume", icon: "symbol:speaker.wave.2", key: "v", command: "appleMusic-volume-show" },
-    { label: "Vol +20", icon: "symbol:speaker.plus.fill", key: "u", command: "appleMusic-volume-adjust", args: [20] },
-    { label: "Vol −20", icon: "symbol:speaker.minus.fill", key: "d", command: "appleMusic-volume-adjust", args: [-20] },
-    { label: "Vol +5", icon: "symbol:speaker.plus", key: "U", command: "appleMusic-volume-adjust", args: [5] },
-    { label: "Vol −5", icon: "symbol:speaker.minus", key: "D", command: "appleMusic-volume-adjust", args: [-5] },
-
-    { label: "Random album", icon: "symbol:shuffle", key: "r", command: "appleMusic-album-random-play", keepOpen: false },
-    { label: "Add current", icon: "symbol:plus.circle", key: "a", command: "appleMusic-album-current-add-to-music-file" },
-    { label: "Auto-play", icon: "symbol:infinity", key: "t", command: "appleMusic-auto-play-toggle", keepOpen: false },
-
-    // The exception to `stays`, and the case that separated the two questions: the chooser
-    // takes the keyboard, so the on-screen menu has to close — but closing is all it should
-    // do. Staying put means a Stream Deck, which cannot close anything, is left where it
-    // was, and the on-screen menu reopens here rather than at the root.
-    {
-        label: "Choose album", icon: "symbol:list.bullet", key: "c",
-        command: "appleMusic-album-choose", navigate: "stay", keepOpen: false
-    },
-    { label: "Music app", key: "m", app: "com.apple.Music", navigate: "stay", keepOpen: true },
-
-    { label: "Amps", icon: "audioPower.png", key: "w", command: "hass-desk-amps-toggle" },
-
-    // The same menu the root holds, reached from here as well: the amplifiers and the Teac
-    // are part of playing music, so switching them on should not mean going back first.
-    // One array, referenced twice, so the two stay identical.
-    { label: "HASS", icon: "hass.png", key: "h", children: hassMenu }
-].map(stays)
+// Apple Music: the menu hs_appleMusic-gt provides, with the two buttons that belong to this
+// configuration added at the end. Built when the menu opens, because this file is loaded before
+// that Spoon. The amplifiers and the Teac are part of playing music, so switching them on should
+// not mean going back to the root first.
+const musicMenu = () => [
+    ...hs.spoons["hs_appleMusic-gt"].menu,
+    ...[
+        { label: "Amps", icon: "audioPower.png", key: "w", command: "hass-desk-amps-toggle" },
+        { label: "HASS", icon: "hass.png", key: "h", children: hassMenu }
+    ].map(stays)
+]
 
 const rootMenu = [
     // Capital L: lower case l is the URL handler, and a deliberate action is no worse for
