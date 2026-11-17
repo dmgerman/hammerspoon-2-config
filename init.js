@@ -580,25 +580,25 @@ interactive.use("hs_countdown-gt", {
         interactive.define({
             name: "countdown-start",
             doc: "Start a countdown for the default number of minutes.",
-            fn: () => countDown.startFor()
+            fn: () => countDown.countdownStart()
         });
 
         interactive.define({
             name: "countdown-start-for",
             doc: "Start a countdown for a given number of minutes.",
             interactive: [{ name: "minutes", reader: interactive.readers.number.prompted, default: 25 }],
-            fn: (minutes) => countDown.startFor(minutes)
+            fn: (minutes) => countDown.countdownStart(minutes)
         });
 
         interactive.define({
-            name: "countdown-start-until",
+            name: "countdown-until-start",
             doc: "Start a countdown ending at a time of day, as hh:mm on a 24-hour clock, or h:mm am / pm.",
             interactive: [{ name: "time", reader: interactive.readers.string.prompted, default: "10:30" }],
-            fn: (time) => countDown.startUntil(time)
+            fn: (time) => countDown.countdownUntilStart(time)
         });
 
         interactive.define({
-            name: "countdown-pause-or-resume",
+            name: "countdown-pause-toggle",
             doc: "Pause a running countdown, or resume a paused one.",
             fn: () => countDown.pauseToggle()
         });
@@ -606,7 +606,7 @@ interactive.use("hs_countdown-gt", {
         interactive.define({
             name: "countdown-cancel",
             doc: "Cancel the running countdown.",
-            fn: () => countDown.cancel()
+            fn: () => countDown.countdownCancel()
         });
 
         interactive.define({
