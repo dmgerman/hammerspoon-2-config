@@ -14,13 +14,15 @@ fi
 check "the Spoon is idle" "IDLE" "$(hs2_eval "$SPOON.state()")"
 check "the transcriber is whisperserver" "whisperserver" "$(hs2_eval "$SPOON._test.transcriber().name")"
 
-# Dictate the fixture $1, stopping $2 seconds after starting, and print the clipboard.
+# Dictate the fixture $1, stopping $2 seconds after starting, and print the clipboard. $3, if
+# given, is the toggle to call instead of transcribeToggle.
 dictate() {
+    local toggle="${3:-transcribeToggle}"
     hs2_eval 'hs.pasteboard.writeString("(nothing yet)")' >/dev/null
-    hs2_eval "$SPOON.transcribeToggle(); 'ok'" >/dev/null
+    hs2_eval "$SPOON.$toggle(); 'ok'" >/dev/null
     wait_for "$SPOON.state() === \"RECORDING\"" 20 || { echo "never started recording"; return 1; }
     sleep "$2"
-    hs2_eval "$SPOON.transcribeToggle(); 'ok'" >/dev/null
+    hs2_eval "$SPOON.$toggle(); 'ok'" >/dev/null
     wait_for "$SPOON.state() === \"IDLE\"" 120 || { echo "never finished: $(hs2_eval "$SPOON.state()")"; return 1; }
     hs2_eval 'hs.pasteboard.readString()'
 }
@@ -44,5 +46,19 @@ hs2_eval "$SPOON.config.streamingUrl = \"$TEST_SERVER_URL\"; $SPOON._test.record
 text="$(dictate long 46)"
 check_contains "the first chunk's words" "one two three" "$text"
 check_contains "a later chunk's words" "the detection seems to be working" "$text"
+test_server_stop
+
+echo "# long fixture, timestamped"
+# The fixture is silent from about 23 s to 30 s, a pause longer than the threshold, so the
+# last sentence is a chunk of its own and its time comes from the chunk's offset.
+test_server_start "$FIXTURES/long.wav" || exit 1
+hs2_eval "$SPOON.config.streamingUrl = \"$TEST_SERVER_URL\"; $SPOON._test.recorders.streaming.disconnect()" >/dev/null
+text="$(dictate long 46 transcribeTimestampedToggle)"
+echo "$text" | sed 's/^/#   /'
+check "three chunk headings" "3" "$(echo "$text" | grep -cE '^\[C [0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}\]$')"
+check_contains "the first segment starts at the first word" "[00:00 00:0" "$text"
+# The fixture says its last sentence from about 30 s on.
+last="$(echo "$text" | grep -E '^\[00:(29|30) 00:[0-9]{2}\] ' | head -1)"
+check_contains "the last segment is 29 or 30 s in" "the detection seems to be working" "$last"
 
 summary

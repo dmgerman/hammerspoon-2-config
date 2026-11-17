@@ -205,3 +205,20 @@ def test_a_silent_microphone_ends_the_recording_not_the_server(
 
     client.send("status")
     assert client.wait_for("status")["recording"] is False
+
+
+def test_a_recording_that_drops_silence(start_server, connect, short_wav, tmp_path):
+    client = connect(start_server(short_wav))
+    client.wait_for("server_ready")
+    client.send("start_recording", filename_prefix="dropped", output_dir=str(tmp_path),
+                drop_silence=True, speech_margin=1.0)
+    client.wait_for("recording_started")
+    client.wait_for("recording_stopped", timeout=20)
+
+    chunks = chunks_of(client)
+    assert len(chunks) == 1
+    assert chunks[0]["offset"] == 0.0
+    assert chunks[0]["duration"] > 0.5
+    complete = client.wait_for("complete_file")
+    assert Path(complete["speech_file"]).exists()
+    assert Path(complete["sidecar_file"]).exists()

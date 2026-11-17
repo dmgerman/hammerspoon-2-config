@@ -311,7 +311,8 @@ const chromeMenu = [
 const clipboardMenu = () => hs.spoons["hs_clipboard-gt"].menu
 
 // Dictation, through hs_whisper-gt. The keys follow the commands' own words: t, c and p for
-// the three ways to transcribe, l and f for the two choosers that also have chords.
+// the three ways to transcribe, T for a timestamped dictation, l and f for the two choosers
+// that also have chords.
 //
 // Starting a dictation closes the on-screen menu, so that the text is pasted into the
 // application that had focus and not into the menu. The choosers close it too, because a
@@ -321,6 +322,8 @@ const whisperMenu = [
     { label: "To clipboard", icon: "symbol:doc.on.clipboard", key: "c", command: "whisper-transcribe-to-clipboard-toggle" },
     { label: "To processor", icon: "symbol:gearshape.2", key: "p", command: "whisper-transcribe-to-processor-toggle" },
     { label: "Japanese → English", icon: "symbol:character.bubble", key: "j", command: "whisper-translate-from-japanese-toggle" },
+    // Capital T: dictating, as t is, with the time before each segment.
+    { label: "Timestamped", icon: "symbol:clock", key: "T", command: "whisper-transcribe-timestamped-toggle" },
     { label: "Abort", icon: "symbol:xmark.circle", key: "a", command: "whisper-transcribe-abort" },
     { label: "Again", icon: "symbol:arrow.clockwise", key: "g", command: "whisper-transcribe-again" },
 

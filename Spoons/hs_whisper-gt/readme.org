@@ -250,6 +250,81 @@ The audio is still saved, so =transcribeAgain= can still be used on the whole re
 
 =sox= does not chunk: it records one file and transcribes it once you stop.
 
+**** Timestamps, and dropping long pauses
+
+A dictation can have the times at which each part was said written before it, counted
+from the start of the recording:
+
+#+begin_example
+[C 00:02 00:12]
+[00:02 00:06] The first thing to decide is where the files go.
+[00:08 00:12] The second is who reads them.
+
+[C 1:02:15 1:02:19]
+[1:02:15 1:02:19] And that is the end of the meeting.
+#+end_example
+
+Each stretch of speech is a chunk, and starts with a line marked =C= that gives where its
+speech starts and ends. Each line after it is one segment, which is what Whisper returns as
+one piece, usually a sentence or part of one, with its own start and end. Times are
+=mm:ss=, and =h:mm:ss= from an hour on.
+
+The times are those of the words: a line runs from the start of its first word to the end
+of its last, and a chunk from its first word to its last. Punctuation is not counted as a
+word. The word times are approximate, to a fraction of a second, with one exception. Whisper
+starts the first word of a chunk at the start of the audio, and the audio starts
+=streamingSpeechMargin= seconds before the speech, so the start of a chunk and of its first
+line can be up to that much early.
+
+=transcribeTimestampedToggle()= turns timestamps on for one dictation, and
+=config.streamingTimestamps = true= turns them on for every dictation.
+
+#+begin_src js   :exports both
+whisper.config.streamingTimestamps = false   // true for every dictation
+whisper.config.streamingSpeechMargin = 1.0   // seconds of audio kept on each side of speech
+#+end_src
+
+In a timestamped dictation the server drops every pause longer than
+=streamingSilenceThreshold=. It keeps =streamingSpeechMargin= seconds of audio before and
+after each stretch of speech, so that a soft first or last syllable is not cut off. A long
+silence therefore costs nothing: it is not transcribed, and it is not held in memory. Each
+stretch of speech becomes a chunk of its own, and the server sends its offset from the start
+of the recording. A shorter pause stays inside its chunk, so Whisper sees whole sentences
+and the times stay right. =streamingMinChunkDuration= does not apply.
+
+Three files are kept for each timestamped recording, in =tempDir=:
+
+| File                  | Holds                                                         |
+|-----------------------+---------------------------------------------------------------|
+| =<name>.wav=          | the whole recording, pauses included, written as it is recorded |
+| =<name>-speech.wav=   | only the speech, with the margins                              |
+| =<name>.json=         | where each stretch of speech is in both                        |
+
+The JSON file looks like this, with times in seconds:
+
+#+begin_src js   :exports both
+{
+  "sample_rate": 16000,
+  "recording": "en-20261117-141500-20261117-141500.wav",
+  "speech": "en-20261117-141500-20261117-141500-speech.wav",
+  "duration": 11.5,
+  "silence_threshold": 3.0,
+  "speech_margin": 1.0,
+  "segments": [
+    {"chunk": 1, "recording_start": 2.0, "recording_end": 6.0,
+     "speech_start": 0.0, "speech_end": 4.0}
+  ]
+}
+#+end_src
+
+A timestamped dictation is refused, with an error and without recording, in four cases:
+
+1. The recorder is not =streaming=.
+2. The transcriber is not =whisperserver=. It is the only one whose segments come with
+   their times.
+3. A filter is selected. A filter rewrites the text and would lose the timestamps.
+4. The dictation goes to a processor.
+
 *** The streaming server
 
 =whisper_stream.py= is a server of its own, started by launchd rather than by the Spoon,
@@ -309,7 +384,7 @@ From the client:
 
 | Command                | Fields, all optional                                                     |
 |------------------------+--------------------------------------------------------------------------|
-| =start_recording=      | =filename_prefix=, =output_dir=, =audio_input= (device name, =null= for the default), =silence_threshold=, =min_chunk_duration=, =max_chunk_duration=, =perfect_silence_duration= |
+| =start_recording=      | =filename_prefix=, =output_dir=, =audio_input= (device name, =null= for the default), =silence_threshold=, =min_chunk_duration=, =max_chunk_duration=, =perfect_silence_duration=, =drop_silence=, =speech_margin= |
 | =stop_recording=       |                                                                          |
 | =status=               |                                                                          |
 
@@ -323,8 +398,8 @@ From the server:
 | =server_ready=      | =recording=, =microphone_open=, =device=, =test_file= | on connecting                                |
 | =status=            | the same                                             | in answer to =status=                        |
 | =recording_started= | =device=                                             | once the microphone is open and recording    |
-| =chunk_ready=       | =chunk_num=, =audio_file=, =is_final=, =peak=, =speech= | each chunk cut at a pause, and any audio left at the end |
-| =complete_file=     | =file_path=                                          | at the end, before the final chunk           |
+| =chunk_ready=       | =chunk_num=, =audio_file=, =is_final=, =peak=, =speech=, and with =drop_silence= =offset= and =duration= | each chunk cut at a pause, and any audio left at the end |
+| =complete_file=     | =file_path=, and with =drop_silence= =speech_file= and =sidecar_file= | at the end, before the final chunk           |
 | =recording_stopped= |                                                      | at the end, after everything else            |
 | =silence_warning=   | =message=                                            | the microphone delivers nothing at all       |
 | =error=             | =error=                                              | anything that failed, including a microphone that would not open |
@@ -340,6 +415,19 @@ written either way.
 The chunk with =is_final= set is sent only when audio is left over after the last cut. When
 the recording stops just after a cut there is no final chunk, so the end of a recording is
 =recording_stopped=, not a final chunk.
+
+With =drop_silence= set to =true=, a pause longer than =silence_threshold= is left out of
+every chunk, and =speech_margin= seconds of audio are kept on each side of the speech. Each
+chunk's =offset= is the time its first sample was recorded, in seconds from the start of the
+recording, and =duration= is its length. Both are counted in samples, not read from a
+clock. A recording with no speech sends no =chunk_ready= at all.
+
+=drop_silence= is =false= unless a recording asks for it, and =speech_margin= defaults to 1.0
+seconds. With =drop_silence=, =min_chunk_duration= does not apply, because a chunk ends with
+its speech. =max_chunk_duration= still does: a longer stretch of speech is cut there, and the
+next chunk starts with the next sample. In =complete_file=, =file_path= is the whole
+recording, =speech_file= is the speech alone, and =sidecar_file= is the JSON file that says
+where each chunk is in both. Its format is under /Timestamps, and dropping long pauses/.
 
 ** Transcribers
 
@@ -509,6 +597,12 @@ whisper.transcribeToggle((text) => console.log(text))       // to your own code
 
 The two hotkey actions, =transcribeToggle= and =transcribeToClipboardToggle=, are the second
 and first of these.
+
+** transcribeTimestampedToggle(callbackOrPaste)
+
+As =transcribeToggle=, with the time each segment was said written before it. See
+/Timestamps, and dropping long pauses/ for what it needs and when it is refused. The
+=transcribeTimestampedToggle= hotkey action pastes the text.
 
 ** transcribeBegin(callbackOrPaste) / transcribeEnd()
 
@@ -710,6 +804,8 @@ streamingMinChunkDuration: 3.0
 streamingMaxChunkDuration: 600.0
 streamingSilentChunkSkip: true         // do not transcribe a chunk with no speech in it
 streamingChunkInsert: true             // paste each chunk as it is ready, when pasting
+streamingTimestamps: false             // put the time before each segment; see Timestamps
+streamingSpeechMargin: 1.0             // seconds kept on each side of speech, with timestamps
 
 whisperkitCmd: "/opt/homebrew/bin/whisperkit-cli"
 whisperkitModel: "large-v3"

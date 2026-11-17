@@ -137,6 +137,16 @@ const config = {
     // without a filter, because a filter is run over the whole text. Pasting stops, and the
     // rest goes to the clipboard, once focus leaves the window the dictation began in.
     streamingChunkInsert: true,
+    // Put the start and end of each segment before it, and a heading with the start and end
+    // of each chunk, counted from the start of the recording: "[C 01:20 01:31]", then
+    // "[01:23 01:27] text", with h:mm:ss past an hour. A pause longer than
+    // streamingSilenceThreshold is then dropped by the server, keeping
+    // streamingSpeechMargin seconds of audio on each side of the speech, so a long silence
+    // is neither transcribed nor kept in memory. It needs the whisperserver transcriber, and
+    // does not work with a filter or a processor. transcribeTimestampedToggle() turns it on
+    // for one dictation.
+    streamingTimestamps: false,
+    streamingSpeechMargin: 1.0,
 
     // whisperkit
     whisperkitCmd: "/opt/homebrew/bin/whisperkit-cli",
@@ -902,6 +912,9 @@ function recordingsPrune() {
     let deleted = 0
     for (const recording of found.slice(keep)) {
         if (hs.fs.deletePath(recording.path)) deleted += 1
+        // A recording that dropped silence has a sidecar beside it.
+        const sidecar = recording.path.replace(/\.wav$/, ".json")
+        if (hs.fs.exists(sidecar)) hs.fs.deletePath(sidecar)
     }
     if (deleted > 0) logDebug(`pruned ${deleted} recordings, keeping ${keep}`)
     return deleted
@@ -1143,6 +1156,10 @@ function processorSelect() {
  *                                 `translate` true asks for English instead
  * cleanup()                       release anything held, when the Spoon stops
  * warm()                          get the model ready, called when a recording starts
+ * segments(audioFile, lang, translate)
+ *                                 resolves to [{start, end, text}], times in seconds from
+ *                                 the start of the file; only a transcriber that has it
+ *                                 can give timestamps
  * fallback                        the name to try instead if validate fails
  *
  * The Lua version wrote this as 160 lines of one near-identical branch per backend, each
@@ -1315,6 +1332,39 @@ const transcribers = {
         // The server resets its parameters after every request, so a request that does not
         // ask to translate is transcribed even after one that did.
         transcribe: async (audioFile, lang, translate) => {
+            const body = await transcribers.whisperserver.request(audioFile, lang, translate, "text")
+            // The server indents its lines, so each is trimmed and the empties dropped.
+            return body.split("\n").map((line) => line.trim())
+                .filter((line) => line !== "").join("\n")
+        },
+
+        // verbose_json gives each segment with its start and end, and each word as well. A
+        // segment's start includes any silence before its first word, so the words are kept.
+        // Punctuation counts as a word, and the full stop that ends a file is placed at the
+        // end of the audio, after any silence, so a word without a letter or digit is dropped.
+        segments: async (audioFile, lang, translate) => {
+            const body = await transcribers.whisperserver.request(audioFile, lang, translate,
+                "verbose_json")
+            let answer
+            try {
+                answer = JSON.parse(body)
+            } catch (e) {
+                throw new Error(`The whisper server's answer is not JSON: ${firstLine(body)}`)
+            }
+            return (answer.segments || [])
+                .map((s) => ({
+                    start: s.start,
+                    end: s.end,
+                    text: String(s.text || "").trim(),
+                    words: (s.words || [])
+                        .filter((w) => /[\p{L}\p{N}]/u.test(String(w.word || "")))
+                        .map((w) => ({start: w.start, end: w.end}))
+                }))
+                .filter((s) => s.text !== "")
+        },
+
+        /** Send the audio to the server, and resolve to its answer in `format`. */
+        request: async (audioFile, lang, translate, format) => {
             const url = `http://${config.whisperserverHost}:${config.whisperserverPort}/inference`
             const file = hs.fs.open(audioFile, "r")
             if (!file) throw new Error(`Could not open ${audioFile}`)
@@ -1323,7 +1373,7 @@ const transcribers = {
             if (!audio) throw new Error(`Could not read ${audioFile}`)
 
             const fields = {
-                response_format: "text",
+                response_format: format,
                 language: lang,
                 translate: translate ? "true" : "false"
             }
@@ -1343,11 +1393,7 @@ const transcribers = {
             if (/^\s*\{\s*"error"/.test(body)) {
                 throw new Error(`The whisper server reported: ${firstLine(body)}`)
             }
-
-            // The server indents its lines, so each is trimmed and the empties dropped.
-            const text = body.split("\n").map((line) => line.trim())
-                .filter((line) => line !== "").join("\n")
-            return text
+            return body
         },
 
         cleanup() {
@@ -1601,10 +1647,13 @@ const recorders = {
                 const peak = typeof event.peak === "number" ? event.peak : null
                 // Absent from a server older than the speech flag, which cannot tell.
                 const speech = typeof event.speech === "boolean" ? event.speech : null
+                // Sent only by a recording that drops silence.
+                const offset = typeof event.offset === "number" ? event.offset : null
                 logDebug(`chunk ${event.chunk_num}: ${event.audio_file} ` +
-                    `peak=${peak} speech=${speech} final=${event.is_final}`)
+                    `peak=${peak} speech=${speech} final=${event.is_final} offset=${offset}`)
                 if (self.onChunk) {
-                    self.onChunk(event.audio_file, event.chunk_num, event.is_final, peak, speech)
+                    self.onChunk(event.audio_file, event.chunk_num, event.is_final, peak, speech,
+                        offset)
                 }
                 break
             }
@@ -1621,6 +1670,9 @@ const recorders = {
 
             case "complete_file":
                 logDebug(`complete recording saved: ${event.file_path}`)
+                if (event.sidecar_file) {
+                    logDebug(`speech only: ${event.speech_file}; sidecar: ${event.sidecar_file}`)
+                }
                 break
 
             case "error":
@@ -1673,7 +1725,9 @@ const recorders = {
                 silence_threshold: config.streamingSilenceThreshold,
                 min_chunk_duration: config.streamingMinChunkDuration,
                 max_chunk_duration: config.streamingMaxChunkDuration,
-                perfect_silence_duration: 0
+                perfect_silence_duration: 0,
+                drop_silence: !!mine.timestamps,
+                speech_margin: config.streamingSpeechMargin
             })
             if (!sent) {
                 self.sessionRelease()
@@ -1827,6 +1881,8 @@ function sessionNew(lang, translate) {
         lang: lang,
         // Whether to translate into English, fixed when the dictation starts like `lang`.
         translate: translate,
+        // Whether each segment is given the time it was said; see config.streamingTimestamps.
+        timestamps: false,
         prefix: sessionPrefix(lang),
         // One promise per chunk, each settling when that chunk has been transcribed.
         chunks: [],
@@ -1946,7 +2002,7 @@ function recordingSessionStop() {
  * is what `mine` is for. A chunk the recorder found no speech in is passed over, with
  * config.streamingSilentChunkSkip, like one that came back empty.
  */
-function chunkReceived(mine, audioFile, chunkNum, isFinal, peak, speech) {
+function chunkReceived(mine, audioFile, chunkNum, isFinal, peak, speech, offset) {
     if (!sessionCurrent(mine)) {
         logDebug(`dropping chunk ${chunkNum} from an abandoned session`)
         return
@@ -1975,7 +2031,9 @@ function chunkReceived(mine, audioFile, chunkNum, isFinal, peak, speech) {
         return
     }
 
-    const work = transcriber.transcribe(audioFile, mine.lang, mine.translate)
+    const work = (mine.timestamps
+        ? chunkTimestampedTranscribe(mine, audioFile, offset)
+        : transcriber.transcribe(audioFile, mine.lang, mine.translate))
         .then((text) => {
             if (!sessionCurrent(mine)) return
             if (text) mine.results.set(chunkNum, text)
@@ -1991,6 +2049,72 @@ function chunkReceived(mine, audioFile, chunkNum, isFinal, peak, speech) {
         })
 
     mine.chunks.push(work)
+}
+
+/**
+ * Transcribe one chunk as a heading followed by its segments, one to a line:
+ *
+ *     [C 00:11 00:22]
+ *     [00:11 00:14] And then I want to have a second chunk, but it would be
+ *     [00:14 00:16] nice to see what I'm saying.
+ *
+ * Each line runs from the start of its first word to the end of its last, and the heading
+ * from the first word of the chunk to its last, so neither includes the silence around the
+ * speech. A segment without word times uses its own start and end. The server sends the
+ * chunk's offset from the start of the recording, and no pause was removed inside the chunk,
+ * so the offset plus a time within the chunk is a time in the recording.
+ *
+ * @returns {Promise<string>} The lines, or "" when nothing was said.
+ */
+async function chunkTimestampedTranscribe(mine, audioFile, offset) {
+    if (offset === null || offset === undefined) {
+        throw new Error("The streaming server sent no offset for this chunk. It may be an " +
+            "older version: restart it with serverRestart().")
+    }
+    const segments = await transcriber.segments(audioFile, mine.lang, mine.translate)
+    if (segments.length === 0) return ""
+
+    const span = (s) => s.words.length > 0
+        ? [offset + s.words[0].start, offset + s.words[s.words.length - 1].end]
+        : [offset + s.start, offset + s.end]
+    const spans = segments.map(span)
+    const heading = `[C ${timeFormat(spans[0][0])} ${timeFormat(spans[spans.length - 1][1])}]`
+    const lines = segments.map((s, i) =>
+        `[${timeFormat(spans[i][0])} ${timeFormat(spans[i][1])}] ${s.text}`)
+    return [heading, ...lines].join("\n")
+}
+
+/** `seconds` as "mm:ss", or "h:mm:ss" from an hour on. */
+function timeFormat(seconds) {
+    const total = Math.max(0, Math.floor(seconds))
+    const hours = Math.floor(total / 3600)
+    const minutes = Math.floor((total % 3600) / 60)
+    const two = (n) => String(n).padStart(2, "0")
+    return hours > 0
+        ? `${hours}:${two(minutes)}:${two(total % 60)}`
+        : `${two(minutes)}:${two(total % 60)}`
+}
+
+/**
+ * Why a dictation cannot have timestamps, or null if it can.
+ *
+ * @param {object} filter The filter the dictation would use, or null.
+ * @param {boolean} toProcessor Whether it goes to a processor.
+ */
+function timestampsRefusal(filter, toProcessor) {
+    if (recorder.name !== "streaming") {
+        return `Timestamps need the streaming recorder, and the ${recorder.name} recorder ` +
+            "is in use."
+    }
+    if (!transcriber.segments) {
+        return `Timestamps need the whisperserver transcriber, and ${transcriber.name} is ` +
+            "in use."
+    }
+    if (toProcessor) return "A dictation to a processor cannot have timestamps."
+    if (filter && (filter.fn || filter.cmd)) {
+        return `Timestamps do not work with a filter, and ${filter.name} is selected.`
+    }
+    return null
 }
 
 /**
@@ -2693,6 +2817,16 @@ async function transcribeBegin(callbackOrPaste, options = {}) {
     }
 
     const toProcessor = callbackOrPaste === "processor"
+    const timestamps = !!(options.timestamps ?? config.streamingTimestamps)
+    if (timestamps) {
+        const refused = timestampsRefusal(filter === undefined ? filterActive() : filter,
+            toProcessor)
+        if (refused) {
+            notify("config", "error", `${refused} Nothing was recorded.`)
+            return module.exports
+        }
+    }
+
     if (typeof callbackOrPaste === "function") {
         userCallback = callbackOrPaste
         shouldPaste = false
@@ -2718,7 +2852,9 @@ async function transcribeBegin(callbackOrPaste, options = {}) {
 
     const mine = sessionNew(options.lang ?? languageGet(),
         options.translate ?? config.translate)
-    mine.filter = filter
+    // A timestamped dictation has no filter, even one selected while it runs.
+    mine.filter = timestamps ? null : filter
+    mine.timestamps = timestamps
     mine.onAbort = typeof options.onAbort === "function" ? options.onAbort : null
     sessionDeliveryChoose(mine, toProcessor)
     session = mine
@@ -2732,8 +2868,8 @@ async function transcribeBegin(callbackOrPaste, options = {}) {
 
     try {
         await recorder.start(mine,
-            (file, num, isFinal, peak, speech) =>
-                chunkReceived(mine, file, num, isFinal, peak, speech ?? null))
+            (file, num, isFinal, peak, speech, offset) =>
+                chunkReceived(mine, file, num, isFinal, peak, speech ?? null, offset ?? null))
     } catch (e) {
         session = null
         stateTransition(STATES.error, "the recorder would not start")
@@ -2779,8 +2915,8 @@ async function transcribeEnd() {
 
     try {
         await recorder.stop(mine,
-            (file, num, isFinal, peak, speech) =>
-                chunkReceived(mine, file, num, isFinal, peak, speech ?? null))
+            (file, num, isFinal, peak, speech, offset) =>
+                chunkReceived(mine, file, num, isFinal, peak, speech ?? null, offset ?? null))
     } catch (e) {
         notify("recording", "error", `Could not stop recording cleanly: ${e.message}`)
     }
@@ -2813,6 +2949,18 @@ function transcribeToggle(callbackOrPaste, options) {
  */
 function transcribeToProcessorToggle() {
     return transcribeToggle("processor")
+}
+
+/**
+ * Start a dictation in which each segment is preceded by the time it was said, or stop the
+ * one in progress. Long pauses are dropped; see config.streamingTimestamps. It needs the
+ * streaming recorder and the whisperserver transcriber, and no filter may be selected.
+ *
+ * @param {function|boolean} [callbackOrPaste] As transcribeBegin(), except that "processor"
+ *        is refused.
+ */
+function transcribeTimestampedToggle(callbackOrPaste) {
+    return transcribeToggle(callbackOrPaste, {timestamps: true})
 }
 
 /** Abandon the recording or transcription in progress. Does nothing when idle. */
@@ -3079,7 +3227,8 @@ function diagnose() {
  * Bind keys to this Spoon's actions.
  *
  * @param {object} [mapping] Keyed by action name — any of `transcribeToggle`,
- *        `transcribeToClipboardToggle`, `transcribeToProcessorToggle`, `languageSelect`,
+ *        `transcribeToClipboardToggle`, `transcribeToProcessorToggle`,
+ *        `transcribeTimestampedToggle`, `languageSelect`,
  *        `languageNext`, `filterSelect`, `processorSelect`, `chunkInsertToggle`,
  *        `transcribeAgain`, `transcribeAbort` — each holding `[[modifiers], key]`.
  *        Defaults to `config.defaultKeyBindings`.
@@ -3092,6 +3241,7 @@ function bindHotkeys(mapping) {
         transcribeToggle: () => transcribeToggle(true),
         transcribeToClipboardToggle: () => transcribeToggle(false),
         transcribeToProcessorToggle: () => transcribeToProcessorToggle(),
+        transcribeTimestampedToggle: () => transcribeTimestampedToggle(true),
         languageSelect: () => languageSelect(),
         languageNext: () => languageNext(),
         translateToggle: () => translateToggle(),
@@ -3194,6 +3344,7 @@ module.exports = {
 
     transcribeToggle,
     transcribeToProcessorToggle,
+    transcribeTimestampedToggle,
     transcribeBegin,
     transcribeEnd,
     transcribeAbort,

@@ -18,6 +18,7 @@ import time
 import signal
 import threading
 import queue
+import collections
 import numpy as np
 from pathlib import Path
 
@@ -326,6 +327,9 @@ class ContinuousRecorder:
             "max_chunk_duration": max_chunk_duration,
             "perfect_silence_duration": perfect_silence_duration,
             "audio_input": audio_input_device,
+            # Off unless a recording asks for it; see "Dropping silence" below.
+            "drop_silence": False,
+            "speech_margin": 1.0,
         }
         self.sample_rate = sample_rate
         self.audio_source = audio_source  # A FileAudioSource replaces the microphone
@@ -358,6 +362,9 @@ class ContinuousRecorder:
         self.consecutive_silence_count = 0  # Count consecutive silence detections
         # Whether any block of the current chunk contained speech; sent with the chunk.
         self.chunk_speech = False
+
+        # The state used only when dropping silence; see _speech_reset().
+        self._speech_reset()
 
         # Control
         self.running = True
@@ -411,6 +418,8 @@ class ContinuousRecorder:
         self.max_chunk_duration = setting("max_chunk_duration", float)
         self.perfect_silence_duration = setting("perfect_silence_duration", float)
         self.audio_input_device = command.get("audio_input") or self.defaults["audio_input"]
+        self.drop_silence = setting("drop_silence", bool)
+        self.speech_margin = setting("speech_margin", float)
 
     def status(self):
         """What a client is told on connecting, and in answer to a status command."""
@@ -523,6 +532,8 @@ class ContinuousRecorder:
         self.mic_off = False
         self.consecutive_silence_count = 0
         self.chunk_speech = False
+        self._speech_files_close()
+        self._speech_reset()
 
     def start_recording(self, command):
         """Begin a recording with the settings in COMMAND."""
@@ -542,6 +553,16 @@ class ContinuousRecorder:
 
         with self.lock:
             self._reset_recording_state()
+            if self.drop_silence:
+                try:
+                    self._speech_files_open()
+                except OSError as e:
+                    self._speech_files_close()
+                    log(f"could not open the recording files: {e}")
+                    self.transport.send_event("error", error=f"Could not open the recording files: {e}")
+                    self.transport.send_event("recording_stopped")
+                    self._idle_timer_start()
+                    return
             self.session += 1
             self.recording = True
             self.current_chunk_start_time = time.time()
@@ -675,10 +696,11 @@ class ContinuousRecorder:
             self.startup_silence_check_done = True
             self._finalize_recording()
 
-    def _emit_chunk_ready(self, chunk_file, is_final=False, peak=0.0, speech=True):
+    def _emit_chunk_ready(self, chunk_file, is_final=False, peak=0.0, speech=True, **timing):
         """Emit chunk_ready event.
 
-        A client that has gone simply misses it: the file is on disk either way.
+        A client that has gone simply misses it: the file is on disk either way. TIMING is
+        `offset` and `duration`, in seconds, which only a recording that drops silence sends.
         """
         if chunk_file:
             self.transport.send_event("chunk_ready",
@@ -686,7 +708,8 @@ class ContinuousRecorder:
                                       audio_file=chunk_file,
                                       is_final=is_final,
                                       peak=peak,
-                                      speech=speech)
+                                      speech=speech,
+                                      **timing)
 
     def _check_max_duration(self):
         """Check if chunk exceeded max duration and save if needed."""
@@ -764,6 +787,10 @@ class ContinuousRecorder:
             if not self.recording:
                 return
 
+            if self.drop_silence:
+                self._speech_block(audio_chunk)
+                return
+
             # Add to current chunk
             self.current_chunk_audio.append(audio_chunk)
             # Also accumulate for complete recording file
@@ -809,6 +836,13 @@ class ContinuousRecorder:
             return  # Already finalized
         self.recording = False
 
+        if self.drop_silence:
+            self._speech_finalize()
+            self.transport.send_event("recording_stopped")
+            log("recording stopped")
+            self._idle_timer_start()
+            return
+
         # Save complete recording as single file (for auditing/re-processing)
         complete_file = self._save_complete_recording()
         if complete_file:
@@ -822,6 +856,182 @@ class ContinuousRecorder:
         self.transport.send_event("recording_stopped")
         log("recording stopped")
         self._idle_timer_start()
+
+    # --- Dropping silence ---
+    #
+    # A recording started with drop_silence keeps no pause longer than silence_threshold in
+    # any chunk. Each stretch of speech, with speech_margin seconds of audio before and after
+    # it, becomes a chunk of its own, and chunk_ready gives the chunk's offset from the start
+    # of the recording. A pause shorter than silence_threshold stays inside its chunk, so a
+    # time within the chunk plus the offset is a time in the recording.
+    #
+    # The offset is counted in samples received, not read from the clock, so a late callback
+    # does not shift it. min_chunk_duration does not apply: a chunk ends with its speech.
+    #
+    # Nothing is held in memory but the chunk in progress. The whole recording is written to
+    # disk as it arrives, the speech alone as each chunk ends, and when the recording stops a
+    # JSON sidecar says where each stretch of speech is in both files.
+
+    def _speech_reset(self):
+        """Clear the state of a recording that drops silence."""
+        self.samples_received = 0
+        # The blocks just before speech starts, at most speech_margin of them.
+        self.preroll = collections.deque()
+        self.preroll_samples = 0
+        # The chunk in progress, which is empty while no one is speaking.
+        self.speech_active = False
+        self.speech_blocks = []
+        self.speech_chunk_start = 0
+        self.speech_chunk_samples = 0
+        # Samples since the last block with speech in it, at the end of the chunk.
+        self.trailing_silent_samples = 0
+        # Where each chunk is, in seconds; written to the sidecar.
+        self.speech_segments = []
+        self.speech_samples_written = 0
+        self.speech_files = None
+        self.full_writer = None
+        self.speech_writer = None
+
+    def _wav_writer_open(self, path):
+        import wave
+        writer = wave.open(str(path), "wb")
+        writer.setnchannels(1)
+        writer.setsampwidth(2)
+        writer.setframerate(self.sample_rate)
+        return writer
+
+    def _speech_files_open(self):
+        """Open the full recording and the speech-only recording, named for the start."""
+        from datetime import datetime
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        base = self.output_dir / f"{self.filename_prefix}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        self.speech_files = {
+            "recording": f"{base}.wav",
+            "speech": f"{base}-speech.wav",
+            "sidecar": f"{base}.json",
+        }
+        self.full_writer = self._wav_writer_open(self.speech_files["recording"])
+        self.speech_writer = self._wav_writer_open(self.speech_files["speech"])
+
+    def _speech_files_close(self):
+        """Close whichever of the two recordings is open, which writes its header."""
+        for name in ("full_writer", "speech_writer"):
+            writer = getattr(self, name, None)
+            setattr(self, name, None)
+            if writer is None:
+                continue
+            try:
+                writer.close()
+            except Exception as e:
+                log(f"closing a recording failed: {e}")
+
+    def _speech_block(self, block):
+        """Take one block of a recording that drops silence. The caller holds self.lock."""
+        start = self.samples_received
+        self.samples_received += len(block)
+        self.full_writer.writeframes(convert_to_int16(block).tobytes())
+        has_voice = self._detect_voice_activity(block)
+        margin = int(self.speech_margin * self.sample_rate)
+
+        if not self.speech_active:
+            if not has_voice:
+                self.preroll.append(block)
+                self.preroll_samples += len(block)
+                while self.preroll and self.preroll_samples - len(self.preroll[0]) >= margin:
+                    self.preroll_samples -= len(self.preroll.popleft())
+                return
+            # Speech starts, and the margin before it starts the chunk.
+            self.speech_active = True
+            self.speech_blocks = list(self.preroll)
+            self.speech_chunk_start = start - self.preroll_samples
+            self.speech_chunk_samples = self.preroll_samples
+            self.preroll.clear()
+            self.preroll_samples = 0
+            self.trailing_silent_samples = 0
+
+        self.speech_blocks.append(block)
+        self.speech_chunk_samples += len(block)
+        self.trailing_silent_samples = 0 if has_voice else self.trailing_silent_samples + len(block)
+
+        if self.trailing_silent_samples >= self.silence_threshold * self.sample_rate:
+            self._speech_chunk_end(is_final=False)
+        elif self.speech_chunk_samples >= self.max_chunk_duration * self.sample_rate:
+            # Cut in the middle of speech; the next chunk starts with the next sample.
+            self._speech_chunk_end(is_final=False, trim=False)
+            self.speech_active = True
+            self.speech_chunk_start = self.samples_received
+
+    def _speech_chunk_end(self, is_final, trim=True, emit=True):
+        """Save the chunk in progress, keeping only speech_margin of the silence ending it.
+
+        Returns the chunk_ready arguments, which are sent at once unless EMIT is false.
+        """
+        audio = np.concatenate(self.speech_blocks)
+        if trim:
+            margin = int(self.speech_margin * self.sample_rate)
+            drop = max(0, self.trailing_silent_samples - margin)
+            if drop:
+                audio = audio[:len(audio) - drop]
+
+        self.speech_writer.writeframes(convert_to_int16(audio).tobytes())
+        rate = float(self.sample_rate)
+        offset = self.speech_chunk_start / rate
+        duration = len(audio) / rate
+        self.current_chunk_audio = [audio]
+        self.chunk_speech = True
+        chunk_file, peak, speech = self._save_chunk()
+        self.speech_segments.append({
+            "chunk": self.chunk_num,
+            "recording_start": round(offset, 3),
+            "recording_end": round(offset + duration, 3),
+            "speech_start": round(self.speech_samples_written / rate, 3),
+            "speech_end": round((self.speech_samples_written + len(audio)) / rate, 3),
+        })
+        self.speech_samples_written += len(audio)
+
+        self.speech_active = False
+        self.speech_blocks = []
+        self.speech_chunk_samples = 0
+        self.trailing_silent_samples = 0
+
+        ready = dict(chunk_file=chunk_file, is_final=is_final, peak=peak, speech=speech,
+                     offset=round(offset, 3), duration=round(duration, 3))
+        if emit:
+            self._emit_chunk_ready(**ready)
+        return ready
+
+    def _speech_finalize(self):
+        """End a recording that drops silence: the last chunk, the files and the sidecar.
+
+        The events go in the same order as for any recording: complete_file, then the final
+        chunk. The caller holds self.lock and sends recording_stopped.
+        """
+        final = None
+        if self.speech_active and self.speech_blocks and not self.mic_off:
+            final = self._speech_chunk_end(is_final=True, emit=False)
+        self._speech_files_close()
+
+        files = self.speech_files
+        if files:
+            sidecar = {
+                "sample_rate": self.sample_rate,
+                "recording": Path(files["recording"]).name,
+                "speech": Path(files["speech"]).name,
+                "duration": round(self.samples_received / float(self.sample_rate), 3),
+                "silence_threshold": self.silence_threshold,
+                "speech_margin": self.speech_margin,
+                "segments": self.speech_segments,
+            }
+            try:
+                Path(files["sidecar"]).write_text(json.dumps(sidecar, indent=2) + "\n")
+            except OSError as e:
+                log(f"writing the sidecar failed: {e}")
+            self.transport.send_event("complete_file", file_path=files["recording"],
+                                      speech_file=files["speech"],
+                                      sidecar_file=files["sidecar"])
+
+        if final:
+            self._emit_chunk_ready(**final)
 
     # --- Command loop ---
 

@@ -1186,6 +1186,13 @@ interactive.use("hs_whisper-gt", {
         });
 
         interactive.define({
+            name: "whisper-transcribe-timestamped-toggle",
+            doc: "Start dictating, or stop and paste what was said, with the time each " +
+                "segment was said before it. Long pauses are dropped.",
+            fn: () => whisper.transcribeTimestampedToggle(true)
+        });
+
+        interactive.define({
             name: "whisper-transcribe-abort",
             doc: "Abandon the dictation in progress, leaving the clipboard alone.",
             fn: () => whisper.transcribeAbort()
