@@ -163,6 +163,13 @@ const config = {
     whisperserverCmd: null,
     whisperserverModelPath: null,
     whisperserverStartupTimeout: 10,
+    // A Silero VAD model in ggml format, which whisper.cpp's models/download-vad-model.sh
+    // fetches. A server the Spoon starts is given it, and then removes silence from the
+    // audio before transcribing it. Whisper then invents no text for silence, and the start
+    // and end of each line of a timestamped dictation are accurate. A server started
+    // elsewhere is assumed not to have one. whisperserverVad false stops asking for it.
+    whisperserverVadModelPath: null,
+    whisperserverVad: true,
 
     defaultKeyBindings: {
         transcribeToggle: [["cmd", "ctrl"], "return"],
@@ -1239,6 +1246,10 @@ const transcribers = {
         fallback: "whispercli",
         // The server task, when this Spoon started it, kept so that it can be stopped again.
         task: null,
+        // Whether the server has a VAD model. Only one this Spoon started with
+        // whisperserverVadModelPath is known to have; any other answers vad=true with an
+        // HTTP 500 "failed to process audio".
+        vad: false,
 
         validate: async () => {
             if (await transcribers.whisperserver.isAnswering()) {
@@ -1271,26 +1282,42 @@ const transcribers = {
                 return `whisper server model not found at ${config.whisperserverModelPath}`
             }
 
-            notify("init", "info", "Starting the whisper server…")
-            const self = transcribers.whisperserver
-            self.task = shell.commandStart(config.whisperserverCmd, [
+            const args = [
                 "--host", config.whisperserverHost,
                 "--port", String(config.whisperserverPort),
                 "--model", config.whisperserverModelPath
-            ], {
+            ]
+            const vadModel = config.whisperserverVadModelPath
+            if (vadModel && !hs.fs.exists(vadModel)) {
+                notify("init", "warning", `VAD model not found at ${vadModel}; starting the ` +
+                    "whisper server without it")
+            } else if (vadModel) {
+                args.push("--vad-model", vadModel)
+            }
+
+            notify("init", "info", "Starting the whisper server…")
+            const self = transcribers.whisperserver
+            self.task = shell.commandStart(config.whisperserverCmd, args, {
                 onOutput: (kind, chunk) => logDebug(`whisper-server ${kind}: ${chunk.trim()}`),
                 onExit: (code) => {
                     logDebug(`whisper-server exited ${code}`)
                     self.task = null
+                    self.vad = false
                 }
             })
             if (!self.task) return "Could not start the whisper server"
+            self.vad = args.includes("--vad-model")
 
             // Poll rather than sleep: the Lua version blocked the whole runtime here with
             // hs.timer.usleep for up to ten seconds while the model loaded.
             const deadline = hs.timer.secondsSinceEpoch() + config.whisperserverStartupTimeout
             while (hs.timer.secondsSinceEpoch() < deadline) {
                 if (await self.isAnswering()) {
+                    // A server with a VAD model crashes when its first request is
+                    // verbose_json with vad=true on audio without speech: the build of
+                    // 2026-01-05 did, on 2026-11-17, and survived the same request after any
+                    // other. warm() transcribes without the VAD, so it goes first.
+                    await self.warm()
                     notify("init", "info", "The whisper server is ready")
                     return null
                 }
@@ -1300,6 +1327,7 @@ const transcribers = {
 
             if (self.task) self.task.terminate()
             self.task = null
+            self.vad = false
             return `The whisper server did not answer within ` +
                 `${config.whisperserverStartupTimeout}s`
         },
@@ -1314,11 +1342,14 @@ const transcribers = {
          * server's resident memory was 8 MB of a 1.8 GB footprint. The first request took
          * 1.0s and the one after it 0.38s. Doing this when a recording starts moves that
          * cost to while you are speaking.
+         *
+         * It is sent without vad=true, which would remove the silence before the model ran.
          */
         async warm() {
             const started = hs.timer.secondsSinceEpoch()
             try {
-                await transcribers.whisperserver.transcribe(`${spoonDir}/assets/silence.wav`, "en")
+                await transcribers.whisperserver.request(`${spoonDir}/assets/silence.wav`, "en",
+                    false, "text")
             } catch (e) {
                 logDebug(`warming the whisper server: ${e.message}`)
                 return
@@ -1332,19 +1363,29 @@ const transcribers = {
         // The server resets its parameters after every request, so a request that does not
         // ask to translate is transcribed even after one that did.
         transcribe: async (audioFile, lang, translate) => {
-            const body = await transcribers.whisperserver.request(audioFile, lang, translate, "text")
+            const self = transcribers.whisperserver
+            const body = await self.request(audioFile, lang, translate, "text", self.vadFields())
             // The server indents its lines, so each is trimmed and the empties dropped.
             return body.split("\n").map((line) => line.trim())
                 .filter((line) => line !== "").join("\n")
         },
 
-        // verbose_json gives each segment with its start and end, and each word as well. A
-        // segment's start includes any silence before its first word, so the words are kept.
-        // Punctuation counts as a word, and the full stop that ends a file is placed at the
-        // end of the audio, after any silence, so a word without a letter or digit is dropped.
+        // verbose_json gives each segment with its start and end.
+        //
+        // With the VAD, the server removes silence before transcribing and maps each
+        // segment's times back to the file. Without it, Whisper starts the first segment at
+        // the start of the file, silence included, and ends the last at its end. Measured on
+        // 2026-11-17 with three chunks whose sound runs from 0.75-3.80 s, 1.20-10.15 s and
+        // 1.30-6.05 s: with the VAD the segments ran 0.74-4.09, 1.28-10.05 and 1.31-6.21;
+        // without it they started at 0 and ended at the end of each file.
+        //
+        // The word times are not used. With the VAD they are not mapped back, so they are
+        // times in the shortened audio.
         segments: async (audioFile, lang, translate) => {
-            const body = await transcribers.whisperserver.request(audioFile, lang, translate,
-                "verbose_json")
+            const self = transcribers.whisperserver
+            const body = await self.request(audioFile, lang, translate, "verbose_json",
+                self.vadFields())
+            if (!body.trim()) return []
             let answer
             try {
                 answer = JSON.parse(body)
@@ -1352,19 +1393,20 @@ const transcribers = {
                 throw new Error(`The whisper server's answer is not JSON: ${firstLine(body)}`)
             }
             return (answer.segments || [])
-                .map((s) => ({
-                    start: s.start,
-                    end: s.end,
-                    text: String(s.text || "").trim(),
-                    words: (s.words || [])
-                        .filter((w) => /[\p{L}\p{N}]/u.test(String(w.word || "")))
-                        .map((w) => ({start: w.start, end: w.end}))
-                }))
+                .map((s) => ({start: s.start, end: s.end, text: String(s.text || "").trim()}))
                 .filter((s) => s.text !== "")
         },
 
-        /** Send the audio to the server, and resolve to its answer in `format`. */
-        request: async (audioFile, lang, translate, format) => {
+        /** The request fields that ask for the VAD, when the server has it and it is wanted. */
+        vadFields() {
+            return transcribers.whisperserver.vad && config.whisperserverVad ? {vad: "true"} : {}
+        },
+
+        /**
+         * Send the audio to the server, and resolve to its answer in `format`. `extra` holds
+         * any other fields of the request, as strings.
+         */
+        request: async (audioFile, lang, translate, format, extra = {}) => {
             const url = `http://${config.whisperserverHost}:${config.whisperserverPort}/inference`
             const file = hs.fs.open(audioFile, "r")
             if (!file) throw new Error(`Could not open ${audioFile}`)
@@ -1375,7 +1417,8 @@ const transcribers = {
             const fields = {
                 response_format: format,
                 language: lang,
-                translate: translate ? "true" : "false"
+                translate: translate ? "true" : "false",
+                ...extra
             }
             const form = multipartBodyBuild(fields,
                 "file", "audio.wav", audio)
@@ -1389,7 +1432,8 @@ const transcribers = {
             if (!response.ok) {
                 throw new Error(`The whisper server answered ${response.status}: ${firstLine(body)}`)
             }
-            if (!body) throw new Error("The whisper server returned nothing")
+            // An empty answer is not an error when the VAD found no speech: it is the text.
+            if (!body && !extra.vad) throw new Error("The whisper server returned nothing")
             if (/^\s*\{\s*"error"/.test(body)) {
                 throw new Error(`The whisper server reported: ${firstLine(body)}`)
             }
@@ -1401,6 +1445,7 @@ const transcribers = {
             logDebug("stopping the whisper server this Spoon started")
             this.task.terminate()
             this.task = null
+            this.vad = false
         }
     }
 }
@@ -2058,11 +2103,12 @@ function chunkReceived(mine, audioFile, chunkNum, isFinal, peak, speech, offset)
  *     [00:11 00:14] And then I want to have a second chunk, but it would be
  *     [00:14 00:16] nice to see what I'm saying.
  *
- * Each line runs from the start of its first word to the end of its last, and the heading
- * from the first word of the chunk to its last, so neither includes the silence around the
- * speech. A segment without word times uses its own start and end. The server sends the
- * chunk's offset from the start of the recording, and no pause was removed inside the chunk,
- * so the offset plus a time within the chunk is a time in the recording.
+ * Each line runs from the start of its segment to its end, and the heading from the start of
+ * the chunk's first segment to the end of its last. Those times leave out the silence around
+ * the speech only when the whisper server has a VAD model; see transcribers.whisperserver.
+ * The server sends the chunk's offset from the start of the recording, and no pause was
+ * removed inside the chunk, so the offset plus a time within the chunk is a time in the
+ * recording.
  *
  * @returns {Promise<string>} The lines, or "" when nothing was said.
  */
@@ -2074,10 +2120,7 @@ async function chunkTimestampedTranscribe(mine, audioFile, offset) {
     const segments = await transcriber.segments(audioFile, mine.lang, mine.translate)
     if (segments.length === 0) return ""
 
-    const span = (s) => s.words.length > 0
-        ? [offset + s.words[0].start, offset + s.words[s.words.length - 1].end]
-        : [offset + s.start, offset + s.end]
-    const spans = segments.map(span)
+    const spans = segments.map((s) => [offset + s.start, offset + s.end])
     const heading = `[C ${timeFormat(spans[0][0])} ${timeFormat(spans[spans.length - 1][1])}]`
     const lines = segments.map((s, i) =>
         `[${timeFormat(spans[i][0])} ${timeFormat(spans[i][1])}] ${s.text}`)
@@ -3194,7 +3237,8 @@ function diagnose() {
     if (transcriber && transcriber.name === "whisperserver") {
         const task = transcribers.whisperserver.task
         say(`whisper server: ${config.whisperserverHost}:${config.whisperserverPort}` +
-            (task ? `, started here as pid ${task.pid}` : ", not started here"))
+            (task ? `, started here as pid ${task.pid}` : ", not started here") +
+            (transcribers.whisperserver.vad ? ", with a VAD model" : ", without a VAD model"))
     }
 
     const input = hs.audiodevice.defaultInputDevice()

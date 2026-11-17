@@ -269,12 +269,17 @@ speech starts and ends. Each line after it is one segment, which is what Whisper
 one piece, usually a sentence or part of one, with its own start and end. Times are
 =mm:ss=, and =h:mm:ss= from an hour on.
 
-The times are those of the words: a line runs from the start of its first word to the end
-of its last, and a chunk from its first word to its last. Punctuation is not counted as a
-word. The word times are approximate, to a fraction of a second, with one exception. Whisper
-starts the first word of a chunk at the start of the audio, and the audio starts
-=streamingSpeechMargin= seconds before the speech, so the start of a chunk and of its first
-line can be up to that much early.
+A line runs from the start of its segment to its end, and the =C= line from the start of
+the chunk's first segment to the end of its last.
+
+The times are accurate only when the whisper server has a VAD model. A VAD model tells
+speech from silence: with one, the server removes the silence from each chunk before
+transcribing it, and then gives each segment its times in the chunk. Without one, Whisper
+starts the first segment at the start of the chunk and ends the last at its end, so both
+include the =streamingSpeechMargin= seconds of audio around the speech. See
+=whisperserverVadModelPath= under /Transcribers/.
+
+The VAD also ends segments at pauses, so a line is more often a whole sentence.
 
 =transcribeTimestampedToggle()= turns timestamps on for one dictation, and
 =config.streamingTimestamps = true= turns them on for every dictation.
@@ -448,6 +453,23 @@ brew install whisper-cpp             # whispercli, plus a model to point at
 =whisperserver= talks to a server that is already running. Set =whisperserverCmd= and
 =whisperserverModelPath= as well and the Spoon will start one when nothing answers, and stop
 it again when the Spoon stops.
+
+Set =whisperserverVadModelPath= too and the server the Spoon starts is given a VAD model. A
+VAD model tells speech from silence, and the server then removes the silence from the audio
+before transcribing it. That has two effects:
+
+1. Whisper no longer invents text, such as "Thank you.", for a stretch of silence.
+2. The times of a timestamped dictation are accurate.
+
+whisper.cpp fetches a VAD model with =models/download-vad-model.sh silero-v6.2.0=, into its
+=models= directory. Every request then asks for the VAD, except the warm-up described below,
+which has to reach the model. =whisperserverVad = false= stops asking for it. Only a server
+the Spoon started is asked, because a server without a VAD model refuses every request that
+asks for it. =diagnose()= says whether the server has one.
+
+#+begin_src js   :exports both
+whisper.config.whisperserverVadModelPath = "/path/to/whisper.cpp/models/ggml-silero-v6.2.0.bin"
+#+end_src
 
 The server keeps its model loaded, but after a while unused macOS compresses or swaps it out
 of memory, and the next transcription waits while it is brought back. To keep that wait out of
@@ -818,6 +840,8 @@ whisperserverPort: 8080
 whisperserverCmd: null                 // set these two to start a server when none answers
 whisperserverModelPath: null
 whisperserverStartupTimeout: 10
+whisperserverVadModelPath: null        // a VAD model, for accurate timestamps
+whisperserverVad: true                 // use it, when the server has one
 #+end_src
 
 =bluetoothInputAvoid= records from the built-in microphone when the default input is a

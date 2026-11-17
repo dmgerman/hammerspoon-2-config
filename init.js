@@ -1104,6 +1104,9 @@ interactive.use("hs_whisper-gt", {
 
         whisperserverCmd: `${hs.fs.homeDirectory()}/.emacs.d/modules/whisper-cli/build/bin/whisper-server`,
         whisperserverModelPath: "/usr/local/whisper/ggml-model.bin",
+        // Makes the times of a timestamped dictation accurate. Fetched with whisper.cpp's
+        // models/download-vad-model.sh; /usr/local/whisper belongs to root.
+        whisperserverVadModelPath: `${hs.fs.homeDirectory()}/.emacs.d/modules/whisper-cli/models/ggml-silero-v6.2.0.bin`,
 
         // Each filter reads the transcription on stdin and writes the replacement to
         // stdout. The abbreviation is shown in the menu bar while that filter is active.

@@ -56,7 +56,7 @@ hs2_eval "$SPOON.config.streamingUrl = \"$TEST_SERVER_URL\"; $SPOON._test.record
 text="$(dictate long 46 transcribeTimestampedToggle)"
 echo "$text" | sed 's/^/#   /'
 check "three chunk headings" "3" "$(echo "$text" | grep -cE '^\[C [0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}\]$')"
-check_contains "the first segment starts at the first word" "[00:00 00:0" "$text"
+check_contains "the first line starts at the start" "[00:00 00:0" "$text"
 # The fixture says its last sentence from about 30 s on.
 last="$(echo "$text" | grep -E '^\[00:(29|30) 00:[0-9]{2}\] ' | head -1)"
 check_contains "the last segment is 29 or 30 s in" "the detection seems to be working" "$last"
