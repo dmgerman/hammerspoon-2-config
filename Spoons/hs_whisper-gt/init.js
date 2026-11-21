@@ -1771,7 +1771,14 @@ const recorders = {
 
             // Everything about the recording goes with the command, because the server is
             // shared: it keeps none of one client's settings for the next.
-            const device = inputDeviceChoose(config.streamingAudioInputDevice)
+            //
+            // The system default goes by its name, not as null. The server keeps the
+            // microphone open between recordings and reopens it only when the name changes,
+            // so with null it would go on recording from the old default after macOS changed
+            // it, for instance when AirPods connect.
+            const standard = hs.audiodevice.defaultInputDevice()
+            const device = inputDeviceChoose(config.streamingAudioInputDevice) ??
+                (standard ? standard.name : null)
             const sent = self.commandSend({
                 command: "start_recording",
                 filename_prefix: mine.prefix,

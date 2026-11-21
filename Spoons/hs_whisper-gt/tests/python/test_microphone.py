@@ -37,18 +37,37 @@ class FakeStream:
 
 
 class FakeSounddevice:
+    """Lists the devices connected when it was last initialized, as PortAudio does."""
+
     def __init__(self):
         self.streams = []
         self.hang = False
         self.fail = None
         self.release = threading.Event()
-        self.devices = [
+        self.connected = [
             {"name": "MacBook Pro Microphone", "max_input_channels": 1},
             {"name": "MacBook Pro Speakers", "max_input_channels": 0},
             {"name": "BlackHole 2ch", "max_input_channels": 2},
         ]
+        self.default_input = "MacBook Pro Microphone"
+        self.initializations = 0
+        self._initialize()
 
-    def query_devices(self):
+    def _terminate(self):
+        assert self.open_streams() == [], "PortAudio terminated with a stream open"
+        self.devices = []
+
+    def _initialize(self):
+        self.initializations += 1
+        self.devices = [dict(device) for device in self.connected]
+        self.listed_default = self.default_input
+
+    def connect(self, name, channels=1):
+        self.connected.append({"name": name, "max_input_channels": channels})
+
+    def query_devices(self, kind=None):
+        if kind == "input":
+            return next(d for d in self.devices if d["name"] == self.listed_default)
         return self.devices
 
     def InputStream(self, device=None, **kwargs):
@@ -89,7 +108,7 @@ def test_a_recording_opens_the_microphone(recorder, sd, transport):
     assert sd.streams[0].started
     assert transport.types() == ["recording_started"]
     assert recorder.status() == {"recording": True, "microphone_open": True,
-                                 "device": None, "test_file": None}
+                                 "device": "MacBook Pro Microphone", "test_file": None}
 
 
 def test_the_microphone_stays_open_between_recordings(recorder, sd):
@@ -196,3 +215,43 @@ def test_shutdown_releases_the_microphone(recorder, sd):
     recorder.shutdown()
     assert sd.open_streams() == []
     assert recorder.recording is False
+
+
+def test_a_microphone_connected_after_the_server_started_is_found(recorder, sd, transport):
+    record_once(recorder)
+    sd.connect("Wireless Microphone", channels=2)
+    time.sleep(0.6)  # closed by the idle timeout
+    record_once(recorder, audio_input="Wireless Microphone")
+    assert sd.streams[-1].device == 3
+    assert transport.of_type("recording_started")[-1]["device"] == "Wireless Microphone"
+
+
+def test_choosing_a_newly_connected_microphone_while_one_is_open(recorder, sd, transport):
+    record_once(recorder)
+    sd.connect("Wireless Microphone", channels=2)
+    # The open microphone is closed first, so that PortAudio can list the devices again.
+    record_once(recorder, audio_input="Wireless Microphone")
+    assert sd.streams[0].closed
+    assert sd.streams[-1].device == 3
+
+
+def test_the_system_default_is_named(recorder, sd, transport):
+    sd.default_input = "BlackHole 2ch"
+    recorder.start_recording({"command": "start_recording"})
+    assert recorder.status()["device"] == "BlackHole 2ch"
+    assert transport.of_type("recording_started")[-1]["device"] == "BlackHole 2ch"
+    recorder.stop_recording()
+
+
+def test_the_devices_are_not_listed_again_while_the_microphone_is_open(recorder, sd):
+    record_once(recorder)
+    listed = sd.initializations
+    record_once(recorder)
+    record_once(recorder)
+    assert sd.initializations == listed
+
+
+def test_a_device_that_is_still_not_connected_is_an_error(recorder, sd, transport):
+    recorder.start_recording({"command": "start_recording", "audio_input": "Wireless Microphone"})
+    assert transport.types() == ["error", "recording_stopped"]
+    assert "not found" in transport.events[0]["error"]

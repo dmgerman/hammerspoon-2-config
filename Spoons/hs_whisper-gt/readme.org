@@ -160,8 +160,15 @@ How the device is chosen:
 The device is chosen afresh for every recording and sent with it, so a change of default
 input, or a choice from the menu, applies from the next dictation. Nothing restarts. The
 server reopens the microphone when a recording names a different device from the one it has
-open. =diagnose()= reports the device the next recording will use, and the one the server
-has open.
+open. The default input is sent by its name for that reason: had it been sent as "the
+default", the server would have no way to notice that the default had changed while the
+microphone was open. =diagnose()= reports the device the next recording will use, and the
+one the server has open.
+
+The server lists the audio devices again each time it opens the microphone, so a device
+connected after the server started can be used. The audio library it uses, PortAudio, lists
+them only once otherwise, when the server starts. Its log names the device it opened,
+including when that is the default input.
 
 To dictate into the headset instead, set =bluetoothInputAvoid: false=. Its sound will then
 stop, or play at telephone quality, while the microphone is open.
@@ -943,6 +950,14 @@ tail ~/Library/Logs/whisper-stream.log
 The log's first line after a start is ={"status": "listening", "port": 12341, ...}=, written
 once the model has loaded. A server that never gets there has failed to load its model or
 to take the port, and the log says which.
+
+** A recording fails with "Audio input device not found"
+
+The streaming server could not find the device the recording asked for. A server older than
+version 1.4.0 of this Spoon lists the devices only when it starts, so a microphone connected
+later is not found until it restarts: run =serverRestart()=. A current server lists them
+again before opening the microphone, so the device is really not connected, or is connected
+under another name. The menu's /Microphone/ entry lists the names of the input devices.
 
 ** A recording fails with "The microphone did not open"
 

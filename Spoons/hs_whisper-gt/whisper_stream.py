@@ -375,8 +375,13 @@ class ContinuousRecorder:
         # The microphone: open from a recording's start until it has been idle for
         # microphone_idle_timeout seconds.
         self.stream = None
+        # The name the client asked for, None for the system default, and the name of the
+        # device actually open, which is what the log and the status report.
         self.stream_device = None
+        self.stream_device_name = None
         self._idle_timer = None
+        # The thread opening the microphone, which can be left blocked in PortAudio.
+        self._opener = None
 
         # Load VAD model
         self.vad_model = vad_model if vad_model is not None else self._load_vad_model()
@@ -426,11 +431,31 @@ class ContinuousRecorder:
         return {
             "recording": self.recording,
             "microphone_open": self.stream is not None,
-            "device": self.stream_device,
+            "device": self.stream_device_name if self.stream is not None else None,
             "test_file": str(self.audio_source.file_path) if self.audio_source else None,
         }
 
     # --- Microphone ---
+
+    def _devices_refresh(self):
+        """Have PortAudio list the devices again.
+
+        PortAudio lists the devices once, when it is initialized, and sounddevice initializes
+        it once per process. Without this, a microphone connected after the server started
+        is "not found", and the system default is whatever it was at startup. Listing them
+        again takes about 6 ms. It needs every stream closed, so it is done only when no
+        microphone is open, and not while an earlier open is still blocked in PortAudio.
+        """
+        sd = self._sounddevice()
+        if self.stream is not None or (self._opener is not None and self._opener.is_alive()):
+            return
+        if not hasattr(sd, "_terminate") or not hasattr(sd, "_initialize"):
+            return
+        try:
+            sd._terminate()
+            sd._initialize()
+        except Exception as e:
+            log(f"listing the audio devices again failed: {e}")
 
     def _device_index(self, name):
         if not name:
@@ -440,6 +465,16 @@ class ContinuousRecorder:
                 return index
         raise MicrophoneError(f"Audio input device not found: {name}")
 
+    def _device_name(self, index):
+        """The name of the input device INDEX, or of the default input when it is None."""
+        sd = self._sounddevice()
+        try:
+            if index is None:
+                return sd.query_devices(kind="input")["name"]
+            return sd.query_devices()[index]["name"]
+        except Exception:
+            return None
+
     def _microphone_open(self, name):
         """Have the microphone NAME (None: the system default) open and delivering audio.
 
@@ -447,6 +482,11 @@ class ContinuousRecorder:
         The open runs in a worker thread with a time limit, because PortAudio blocks
         indefinitely when this process has no microphone permission, and a server stuck
         there would answer nothing.
+
+        The devices are listed again before each open; see _devices_refresh(). A microphone
+        already open for None stays open even if the system default has changed since,
+        because finding that out needs it closed. A client that wants a change of the
+        default followed sends the default's name instead, as the Spoon does.
         """
         self._idle_timer_cancel()
         if self.stream is not None and self.stream_device == name:
@@ -454,6 +494,7 @@ class ContinuousRecorder:
         self._microphone_close()
 
         sd = self._sounddevice()
+        self._devices_refresh()
         device = self._device_index(name)
         outcome = {}
 
@@ -472,6 +513,7 @@ class ContinuousRecorder:
 
         started = time.time()
         opener = threading.Thread(target=open_stream, daemon=True)
+        self._opener = opener
         opener.start()
         opener.join(self.microphone_open_timeout)
         if opener.is_alive():
@@ -484,7 +526,9 @@ class ContinuousRecorder:
 
         self.stream = outcome["stream"]
         self.stream_device = name
-        log(f"microphone opened ({name or 'system default'}) in {time.time() - started:.2f} s")
+        self.stream_device_name = self._device_name(device) or name
+        log(f"microphone opened: {self.stream_device_name or 'unknown device'}" +
+            ("" if name else " (system default)") + f", in {time.time() - started:.2f} s")
 
     def _microphone_close(self):
         self._idle_timer_cancel()
@@ -570,7 +614,7 @@ class ContinuousRecorder:
         log(f"recording started: {self.filename_prefix}")
         self.transport.send_event(
             "recording_started",
-            device=str(self.audio_source.file_path) if self.audio_source else self.stream_device)
+            device=str(self.audio_source.file_path) if self.audio_source else self.stream_device_name)
 
         if self.audio_source is not None:
             self._file_feed_start(self.session)
