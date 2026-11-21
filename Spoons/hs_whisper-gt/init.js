@@ -170,6 +170,9 @@ const config = {
     // elsewhere is assumed not to have one. whisperserverVad false stops asking for it.
     whisperserverVadModelPath: null,
     whisperserverVad: true,
+    // With the VAD, a dictation is written one sentence to a line, and a pause of at least
+    // this many seconds between two segments starts a new paragraph, after an empty line.
+    whisperserverParagraphPause: 2.0,
 
     defaultKeyBindings: {
         transcribeToggle: [["cmd", "ctrl"], "return"],
@@ -1362,9 +1365,16 @@ const transcribers = {
         // String body, so it cannot send the audio.
         // The server resets its parameters after every request, so a request that does not
         // ask to translate is transcribed even after one that did.
+        //
+        // With the VAD, the segments' times are accurate, so the text is asked for as
+        // segments and written as sentences and paragraphs; see paragraphsFormat().
         transcribe: async (audioFile, lang, translate) => {
             const self = transcribers.whisperserver
-            const body = await self.request(audioFile, lang, translate, "text", self.vadFields())
+            if (self.vadFields().vad) {
+                const segments = await self.segments(audioFile, lang, translate)
+                return paragraphsFormat(segments, config.whisperserverParagraphPause)
+            }
+            const body = await self.request(audioFile, lang, translate, "text")
             // The server indents its lines, so each is trimmed and the empties dropped.
             return body.split("\n").map((line) => line.trim())
                 .filter((line) => line !== "").join("\n")
@@ -2125,6 +2135,82 @@ async function chunkTimestampedTranscribe(mine, audioFile, offset) {
     const lines = segments.map((s, i) =>
         `[${timeFormat(spans[i][0])} ${timeFormat(spans[i][1])}] ${s.text}`)
     return [heading, ...lines].join("\n")
+}
+
+// Ends a sentence wherever it appears.
+const SENTENCE_END_CJK = "。？！"
+// Ends a sentence only before a space or the end of the text, and not before a word in
+// lowercase, so that "3.5", "e.g. this" and '"stop!" and left' do not.
+const SENTENCE_END = ".?!"
+// Closing quotes and brackets that stay with the sentence they end.
+const SENTENCE_CLOSERS = "\"'”’)]」』"
+
+/**
+ * Write segments as sentences, one to a line, in paragraphs separated by an empty line.
+ *
+ * Whisper's segments do not follow sentences: a sentence can run across two segments, and
+ * a segment can hold two. So the text of a paragraph is joined and then split at the end
+ * of each sentence. A paragraph ends where the pause between two segments is at least
+ * `pause` seconds; a sentence still unfinished there ends with it.
+ *
+ * @param {Array<{start: number, end: number, text: string}>} segments In order.
+ * @param {number} pause Seconds.
+ * @returns {string}
+ */
+function paragraphsFormat(segments, pause) {
+    const paragraphs = []
+    let text = ""
+    let previous = null
+    for (const segment of segments) {
+        if (previous && segment.start - previous.end >= pause) {
+            paragraphs.push(text)
+            text = ""
+        }
+        text = textJoin(text, segment.text)
+        previous = segment
+    }
+    paragraphs.push(text)
+    return paragraphs
+        .map((p) => sentencesSplit(p).join("\n"))
+        .filter((p) => p !== "")
+        .join("\n\n")
+}
+
+/** Join two pieces of text with a space, except where either side is Chinese or Japanese. */
+function textJoin(left, right) {
+    if (!left) return right
+    if (!right) return left
+    const cjk = /[　-鿿＀-￯]/
+    return cjk.test(left.slice(-1)) || cjk.test(right[0]) ? left + right : `${left} ${right}`
+}
+
+/** The sentences of `text`, trimmed, in order. */
+function sentencesSplit(text) {
+    const sentences = []
+    let start = 0
+    let i = 0
+    while (i < text.length) {
+        const c = text[i]
+        let end = -1
+        if (SENTENCE_END_CJK.includes(c) || SENTENCE_END.includes(c)) {
+            end = i + 1
+            while (end < text.length &&
+                (SENTENCE_END.includes(text[end]) || SENTENCE_END_CJK.includes(text[end]) ||
+                 SENTENCE_CLOSERS.includes(text[end]))) end += 1
+            const cjk = SENTENCE_END_CJK.includes(c)
+            if (!cjk && end < text.length &&
+                (!/\s/.test(text[end]) || /^\s*\p{Ll}/u.test(text.slice(end)))) end = -1
+        }
+        if (end < 0) {
+            i += 1
+            continue
+        }
+        sentences.push(text.slice(start, end).trim())
+        start = end
+        i = end
+    }
+    sentences.push(text.slice(start).trim())
+    return sentences.filter((s) => s !== "")
 }
 
 /** `seconds` as "mm:ss", or "h:mm:ss" from an hour on. */
@@ -3394,6 +3480,8 @@ module.exports = {
     transcribeAbort,
     transcribeAgain,
     recordingTranscribe,
+
+    paragraphsFormat,
 
     languageGet,
     languageSet,

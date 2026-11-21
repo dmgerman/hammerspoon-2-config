@@ -460,6 +460,27 @@ before transcribing it. That has two effects:
 
 1. Whisper no longer invents text, such as "Thank you.", for a stretch of silence.
 2. The times of a timestamped dictation are accurate.
+3. A dictation is written one sentence to a line, in paragraphs separated by an empty line.
+
+A pause between two parts of what was said starts a new paragraph when it is at least
+=whisperserverParagraphPause= seconds long, 2 by default. Whisper returns what was said in
+pieces that do not follow sentences, so the Spoon joins the pieces of a paragraph and splits
+them again after =.=, =?= and =!=, and after =。=, =？= and =！=. A full stop starts a new line
+only before a space and a word that does not start with a lowercase letter, so =3.5= and
+=e.g. apples= stay on one line. A sentence still unfinished when its paragraph ends is ended
+with it.
+
+#+begin_example
+And then I want to have a second chunk.
+But it would be nice to see what I'm saying.
+
+The detection seems to be working.
+#+end_example
+
+With the streaming recorder, each chunk is transcribed and formatted on its own, and chunks
+are separated by an empty line, so a pause that ends a chunk always starts a paragraph. A
+sentence cut across two chunks is therefore split across two paragraphs. Without the VAD, the
+text is written as Whisper returns it, one piece to a line.
 
 whisper.cpp fetches a VAD model with =models/download-vad-model.sh silero-v6.2.0=, into its
 =models= directory. Every request then asks for the VAD, except the warm-up described below,
@@ -667,6 +688,26 @@ whisper.transcribeToggle(true, {lang: "ja", translate: true})
 
 Transcribe one named recording, without the chooser.
 
+** paragraphsFormat(segments, pause)
+
+Write what Whisper returned as sentences, one to a line, in paragraphs separated by an empty
+line, and return that text rather than the Spoon. This is what a dictation with the VAD goes
+through; see /Transcribers/.
+
+=segments= is a list of ={start, end, text}=, in order, with the times in seconds: the
+=segments= of the whisper server's =verbose_json= answer, for example. A pause of at least
+=pause= seconds between the end of one segment and the start of the next starts a new
+paragraph.
+
+#+begin_src js   :exports both
+whisper.paragraphsFormat([
+    {start: 0, end: 2, text: "It was a long"},
+    {start: 2, end: 4, text: "day. We went home."},
+    {start: 6.5, end: 8, text: "Next morning, rain."}
+], 2)
+// "It was a long day.\nWe went home.\n\nNext morning, rain."
+#+end_src
+
 ** languageGet() / languageSet(lang) / languageSelect() / languageNext()
 
 The language being asked for, which must be one of =config.languages= or =auto=.
@@ -842,6 +883,7 @@ whisperserverModelPath: null
 whisperserverStartupTimeout: 10
 whisperserverVadModelPath: null        // a VAD model, for accurate timestamps
 whisperserverVad: true                 // use it, when the server has one
+whisperserverParagraphPause: 2.0       // with the VAD, a pause this long starts a paragraph
 #+end_src
 
 =bluetoothInputAvoid= records from the built-in microphone when the default input is a
@@ -970,6 +1012,7 @@ Behaviour that deliberately changed, beyond names and the language:
 make test        # the server, with pytest; no Hammerspoon needed (about 90 s)
 make test-quick  # the same without the 45 s real-time fixture
 make test-live   # the Spoon in a running Hammerspoon 2 (about 3 minutes)
+make test-js     # the Spoon's sentence and paragraph formatting, with node
 #+end_src
 
 =tests/python/= tests =whisper_stream.py=: the audio helpers, the recorder with a stand-in
@@ -977,6 +1020,10 @@ transport, the microphone opening and closing with a fake =sounddevice=, the Web
 transport with real clients, and the server as a real process. A WAV given with
 =--test-file= stands in for the microphone: every recording plays it from the start, in real
 time, and the end of the file ends the recording.
+
+=tests/js/= tests the functions that write a dictation as sentences and paragraphs. It takes
+them out of =init.js= by name and runs them in node, because =init.js= needs Hammerspoon 2
+to load.
 
 =tests/live/= drives the Spoon through =hs2=. Each script starts its own server with a test
 file on a free port, points the Spoon at it, and puts the configuration and the clipboard

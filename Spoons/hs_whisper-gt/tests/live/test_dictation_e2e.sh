@@ -46,6 +46,12 @@ hs2_eval "$SPOON.config.streamingUrl = \"$TEST_SERVER_URL\"; $SPOON._test.record
 text="$(dictate long 46)"
 check_contains "the first chunk's words" "one two three" "$text"
 check_contains "a later chunk's words" "the detection seems to be working" "$text"
+# With the VAD, each sentence is on a line of its own. Without it, the lines are Whisper's.
+if [ "$(hs2_eval "$SPOON._test.transcriber().vad && $SPOON.config.whisperserverVad")" = "true" ]; then
+    echo "$text" | sed 's/^/#   /'
+    check "a sentence is a line of its own" "1" \
+        "$(echo "$text" | grep -cx "But it would be nice to see what I'm saying\.")"
+fi
 test_server_stop
 
 echo "# long fixture, timestamped"
