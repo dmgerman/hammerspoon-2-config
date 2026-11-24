@@ -1034,6 +1034,31 @@ interactive.use("hs_selectWindow-gt", {
             fn: () => switcher.windowToCurrentSpaceSelect()
         });
 
+        // The same choosers limited to the current Space: the Space shown on the screen that
+        // has the focus. Each is bound to the Shift form of the key of the unlimited one, so
+        // while that one's chooser is open, the Shift form moves its selection up instead.
+        interactive.define({
+            name: "window-select-menu-show",
+            doc: "Show the menu of the window switcher's actions, with its Bindings option.",
+            fn: () => switcher.menuShow()
+        });
+
+        interactive.define({
+            name: "window-select-current-space",
+            doc: "Choose a window to switch to, from the windows on the current Space.",
+            // Opens a chooser, so it waits for the command chooser to close first.
+            runDelay: 0.05,
+            fn: () => switcher.windowSelect({ currentSpace: true })
+        });
+
+        interactive.define({
+            name: "application-window-select-current-space",
+            doc: "Choose a window to switch to, from the focused application's windows on the current Space.",
+            // Opens a chooser, so it waits for the command chooser to close first.
+            runDelay: 0.05,
+            fn: () => switcher.applicationWindowSelect(undefined, { currentSpace: true })
+        });
+
         // Distinct from window-previous, which hs_window-gt provides: that one follows the
         // focus history it records itself, while this follows the switcher's order, which
         // also counts windows that are minimized or belong to a hidden application.
@@ -1047,6 +1072,12 @@ interactive.use("hs_selectWindow-gt", {
             name: "application-window-previous-select",
             doc: "Switch to the previously used window of the focused application.",
             fn: () => switcher.applicationWindowPreviousSelect()
+        });
+
+        interactive.define({
+            name: "window-previous-select-current-space",
+            doc: "Switch to the window used before this one on the current Space, without showing a chooser.",
+            fn: () => switcher.windowPreviousSelect({ currentSpace: true })
         });
 
         // One command per application I move between often, each pressed twice to come
@@ -1504,9 +1535,18 @@ interactive.keysSet([
     // windows attached to them. Bound by hs_window-gt as they are attached.
     [["alt"], "0", "key-to-window-attach"],
 
-    // The window switcher, where hs_select_window had it in the version 1 configuration.
+    // The window switcher. alt-b and alt-tab are swapped from the version 1 configuration,
+    // where alt-tab chose from every window and alt-b one window per application. Each Shift
+    // form is the same chooser limited to the current Space, and moves the selection up while
+    // the unshifted chooser is open.
     [["alt"], "b", "window-select"],
-    [["alt", "shift"], "b", "window-to-current-space-select"],
+    [["alt", "shift"], "b", "window-select-current-space"],
+    [["alt"], "`", "application-window-select"],
+    [["alt", "shift"], "`", "application-window-select-current-space"],
+    [["ctrl", "cmd"], "p", "window-previous-select"],
+    [["ctrl", "cmd", "shift"], "p", "window-previous-select-current-space"],
+    [["ctrl", "alt"], "b", "window-to-current-space-select"],
+    [["ctrl", "alt", "cmd"], "b", "window-select-menu-show"],
     [["alt"], "tab", "application-select"],
     [["alt"], "m", "window-maximize"],
     [["alt"], "v", "window-vertical-maximize"],
