@@ -1026,6 +1026,14 @@ interactive.use("hs_selectWindow-gt", {
             fn: () => switcher.applicationSelect()
         });
 
+        interactive.define({
+            name: "window-to-current-space-select",
+            doc: "Choose a window, bring it to the current Space and screen, and switch to it.",
+            // Opens a chooser, so it waits for the command chooser to close first.
+            runDelay: 0.05,
+            fn: () => switcher.windowToCurrentSpaceSelect()
+        });
+
         // Distinct from window-previous, which hs_window-gt provides: that one follows the
         // focus history it records itself, while this follows the switcher's order, which
         // also counts windows that are minimized or belong to a hidden application.
@@ -1498,6 +1506,7 @@ interactive.keysSet([
 
     // The window switcher, where hs_select_window had it in the version 1 configuration.
     [["alt"], "b", "window-select"],
+    [["alt", "shift"], "b", "window-to-current-space-select"],
     [["alt"], "tab", "application-select"],
     [["alt"], "m", "window-maximize"],
     [["alt"], "v", "window-vertical-maximize"],
