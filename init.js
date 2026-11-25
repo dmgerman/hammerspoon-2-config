@@ -1471,7 +1471,8 @@ function externalSpoonUse(name, source, commit, spec) {
 }
 
 // Presentify, from github.com/blagerweij/Spoons2, by Barry Lagerweij, under the Apache 2.0
-// licence. Version 1.1.0, reviewed at commit a82f5c6. No hotkeys are passed: its defaults,
+// licence. Reviewed at commit 1303e65, which places its canvases with y = 0 at the top of the
+// screen, as Hammerspoon 2 does since #454. No hotkeys are passed: its defaults,
 // ctrl-A, ctrl-S and ctrl-L, would take those keys from Emacs and the terminal.
 //
 // While drawing it takes every left and right click outside the menu bar, and the keys
@@ -1479,7 +1480,7 @@ function externalSpoonUse(name, source, commit, spec) {
 // thicknesses, which is also shown as an item in the menu bar. That item exists only while
 // drawing, and cannot be turned off: Presentify has no setting for it. Escape stops drawing
 // and clears it.
-externalSpoonUse("Presentify", "blagerweij/Spoons2", "a82f5c60f9c93c08e093677d584753fe5d8ac5d1", {
+externalSpoonUse("Presentify", "blagerweij/Spoons2", "1303e65956c5af8bd84c44a4212631aa41fbed93", {
     commands: (interactive, presentify) => {
         interactive.define({
             name: "screen-draw",
