@@ -10,9 +10,6 @@
 // The service calls are asynchronous and their results are not read: hass-cli reports a
 // failure to the console, and the light either comes on or it does not.
 
-// Commands go through Spoons/lib/shell.js, whose result has the same shape whether the
-// command succeeds, fails or cannot be started.
-const shell = require(hs.appinfo.configDir + "/Spoons/lib/shell.js")
 
 // MARK: - User-configurable settings
 
@@ -92,13 +89,12 @@ function service(serviceName, args) {
 
     if (pairs.length > 0) command += " --arguments " + shellQuote(pairs.join(","))
 
-    // shellRun never rejects, so a failure arrives as a non-zero code with the output that
-    // did arrive.
-    return shell.shellRun(command).then((result) => {
-        if (result.code === 0) return true
-        const detail = (result.err || result.out || "").trim()
+    // runAsync() resolves when the command exits zero, and otherwise rejects with an Error
+    // that holds the exit code and the output.
+    return hs.task.runAsync("/bin/sh", ["-c", command]).then(() => true, (error) => {
+        const detail = String(error.stderr || error.stdout || error.message || "").trim()
         console.error(
-            `[hs_hass-gt] ${serviceName} failed (exit ${result.code})` +
+            `[hs_hass-gt] ${serviceName} failed (exit ${error.exitCode})` +
             (detail ? `: ${detail}` : "")
         )
         return false

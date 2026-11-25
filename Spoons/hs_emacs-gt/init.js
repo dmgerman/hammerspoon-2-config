@@ -17,10 +17,6 @@
 // The elisp this Spoon runs is the caller's: nothing here names a function that is not
 // part of Emacs itself.
 
-// Commands go through ../lib/shell.js, whose result has the same shape whether the
-// command succeeds, fails or cannot be started.
-const shell = require(__dirname + "/../lib/shell.js")
-
 // MARK: - User-configurable settings
 
 const config = {
@@ -221,8 +217,13 @@ function discoverSocket() {
     const command = `/usr/sbin/lsof -p ${app.pid} 2>&1 | ` +
         `/usr/bin/grep -Eo '/[^[:space:]]*/emacs[0-9]+/[^[:space:]/]+' | /usr/bin/head -1`
 
-    return shell.shellRun(command).then((result) => {
-        const found = result.out ? String(result.out).trim() : ""
+    // The pipeline's status is head's, so a socket that is not found still resolves, with
+    // nothing on stdout.
+    return hs.task.runAsync("/bin/sh", ["-c", command]).then(
+        (result) => result.stdout,
+        (error) => error.stdout || ""
+    ).then((out) => {
+        const found = out ? String(out).trim() : ""
         if (!found) {
             console.error("[hs_emacs-gt] could not find the Emacs server socket")
             return null
@@ -246,14 +247,19 @@ function discoverSocket() {
 function runClient(args, retried) {
     const argv = socketPath ? ["--socket-name=" + socketPath].concat(args) : args.slice()
 
-    // A failure arrives as a non-zero code rather than a rejection, so both outcomes are
-    // handled in the one then().
-    return shell.commandRun(config.emacsClient, argv).then((result) => {
-        if (result.code === 0) {
-            return { ok: true, stdout: String(result.out || ""), stderr: "" }
-        }
+    // Checked first because hs.task never settles the promise of a command that cannot be
+    // started (an upstream fault, hammer2spoons-aaj), so a wrong config.emacsClient would
+    // otherwise wait for good.
+    if (!hs.fs.exists(config.emacsClient)) {
+        return Promise.resolve({ ok: false, stdout: "", stderr: `${config.emacsClient} does not exist` })
+    }
 
-        const stderr = String(result.err || "")
+    // runAsync() resolves when emacsclient exits zero, and otherwise rejects with an Error
+    // that holds the exit code and the output.
+    return hs.task.runAsync(config.emacsClient, argv).then((result) => {
+        return { ok: true, stdout: String(result.stdout || ""), stderr: "" }
+    }, (error) => {
+        const stderr = String(error.stderr || error.message || "")
 
         if (!retried && stderr.indexOf("can't find socket") !== -1) {
             socketPath = null
@@ -426,10 +432,11 @@ function unbindAll() {
 // the Hammerspoon command line; see hammerspoon.el.
 
 /**
- * The window with this identifier, or null. hs.window has no lookup by id.
+ * The window with this identifier, or null.
  *
- * Asks hs_windowfilter-gt, which tracks every window, rather than hs.window.allWindows(),
- * which walks every running process and waits on the slowest of them.
+ * Asks hs_windowfilter-gt first, which holds every window in memory. Otherwise
+ * hs.window.forID() asks the window server which application owns the window, and asks only
+ * that application.
  */
 function windowById(id) {
     const wanted = Number(id)
@@ -439,7 +446,7 @@ function windowById(id) {
         const found = tracker.default.records().find((record) => record.state.id === wanted)
         if (found) return found.window
     }
-    return hs.window.allWindows().filter((w) => w.id === wanted)[0] || null
+    return hs.window.forID(wanted)
 }
 
 /**

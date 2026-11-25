@@ -14,9 +14,6 @@
 // Decoders run before either route, since they repair the URL itself rather than decide
 // where it goes.
 
-// Commands go through Spoons/lib/shell.js, whose result has the same shape whether the
-// command succeeds, fails or cannot be started.
-const shell = require(hs.appinfo.configDir + "/Spoons/lib/shell.js")
 
 // MARK: - User-configurable settings
 
@@ -159,7 +156,15 @@ function decode(url, sourceApp) {
 
 /** Open a YouTube URL in a Chrome tab, without raising Chrome. */
 function youtube(url) {
-    return shell.shellRunLogging("hs_url-gt", `${config.chromeCli} open '${forShell(url)}' -i`)
+    const command = `${config.chromeCli} open '${forShell(url)}' -i`
+    // runAsync() resolves when the command exits zero, and otherwise rejects with an Error
+    // that holds the exit code and the output.
+    return hs.task.runAsync("/bin/sh", ["-c", command]).then(() => true, (error) => {
+        const detail = String(error.stderr || error.stdout || error.message || "").trim()
+        console.error(`[hs_url-gt] command failed (exit ${error.exitCode})` +
+            (detail ? `: ${detail}` : "") + `: ${command}`)
+        return false
+    })
 }
 
 /** Open a URL in one of the configured browsers, by role name. */

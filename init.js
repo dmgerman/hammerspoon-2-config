@@ -379,9 +379,17 @@ interactive.use("hs_kanji-gt", {
 // Stream Deck by hs_streamdeck-gt. Editing menus.js takes effect on the next reload.
 const menus = require(hs.appinfo.configDir + "/menus.js");
 
-// Commands go through Spoons/lib/shell.js, whose result has the same shape whether the
-// command succeeds, fails or cannot be started.
-const shell = require(hs.appinfo.configDir + "/Spoons/lib/shell.js");
+// Runs a command through /bin/sh for its effect, and logs it on the console when it fails.
+// hs.task.runAsync() resolves when the command exits zero, and otherwise rejects with an Error
+// that holds the exit code and the output. Resolves to whether the command succeeded.
+function shellRunLogging(label, command) {
+    return hs.task.runAsync("/bin/sh", ["-c", command]).then(() => true, (error) => {
+        const detail = String(error.stderr || error.stdout || error.message || "").trim();
+        console.error(`[${label}] command failed (exit ${error.exitCode})` +
+            (detail ? `: ${detail}` : "") + `: ${command}`);
+        return false;
+    });
+}
 
 // Runs a hs_interactive-gt command named in a dictation; used as a hs_whisper-gt processor.
 const voiceCommands = require(hs.appinfo.configDir + "/dmg-libs/voice-commands.js");
@@ -411,7 +419,7 @@ const chromeTab = (() => {
             else hs.application.launchOrFocus("com.google.Chrome");
         });
 
-        return shell.shellRunLogging("chrome", command);
+        return shellRunLogging("chrome", command);
     };
 })();
 
@@ -1494,7 +1502,7 @@ interactive.define({
 interactive.define({
     name: "screen-lock",
     doc: "Lock the screen.",
-    fn: () => shell.shellRunLogging("screen-lock", "/usr/bin/open -a ScreenSaverEngine")
+    fn: () => shellRunLogging("screen-lock", "/usr/bin/open -a ScreenSaverEngine")
 });
 
 // The scroll wheel.
@@ -1533,7 +1541,7 @@ interactive.define({
             return null;
         }
 
-        shell.shellRunLogging("mouse-direction-toggle",
+        shellRunLogging("mouse-direction-toggle",
             `/usr/bin/open -a ${JSON.stringify(SCROLL_INVERTER_APP)}`);
         hs.ui.alert("Mouse wheel: inverted").duration(2).show();
         return true;

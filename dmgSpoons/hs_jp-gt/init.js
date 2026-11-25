@@ -69,7 +69,6 @@
 // The window is created once, on the screen being worked on at the time, and stays where
 // it was put; an hs.ui window takes its frame when it is created.
 
-const shell = require(hs.appinfo.configDir + "/Spoons/lib/shell.js")
 const authinfo = require(hs.appinfo.configDir + "/Spoons/lib/authinfo.js")
 
 // MARK: - User-configurable settings
@@ -190,12 +189,16 @@ async function define(text) {
     const command = config.dictionaryCommand
     if (!hs.fs.attributes(command)) throw new Error(`${command} does not exist`)
 
-    const result = await shell.commandRun(command, [...config.dictionaryArgs, text.trim()])
-    if (result.code !== 0) {
-        const detail = (result.err || result.out || "").trim()
-        throw new Error(`${command} failed (exit ${result.code})` + (detail ? `: ${detail}` : ""))
+    // runAsync() resolves when the command exits zero, and otherwise rejects with an Error
+    // that holds the exit code and the output.
+    let result
+    try {
+        result = await hs.task.runAsync(command, [...config.dictionaryArgs, text.trim()])
+    } catch (error) {
+        const detail = String(error.stderr || error.stdout || "").trim()
+        throw new Error(`${command} failed (exit ${error.exitCode})` + (detail ? `: ${detail}` : ""))
     }
-    return result.out.trim()
+    return String(result.stdout || "").trim()
 }
 
 // MARK: - Translation backends

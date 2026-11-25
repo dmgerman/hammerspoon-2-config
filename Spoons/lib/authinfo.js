@@ -11,8 +11,6 @@
 // decrypted is kept here: a caller that wants to avoid asking again keeps the password
 // itself.
 
-const shell = require(hs.appinfo.configDir + "/Spoons/lib/shell.js")
-
 const config = {
     file: hs.fs.pathToAbsolute("~/.authinfo.gpg"),
     gpg: "/opt/homebrew/bin/gpg"
@@ -67,12 +65,20 @@ function parse(text) {
  */
 async function password(machine, login) {
     const file = config.file
-    const result = await shell.commandRun(config.gpg, ["--quiet", "--no-tty", "--decrypt", file])
-    if (result.code !== 0) {
-        throw new Error(`could not decrypt ${file}: ${(result.err || "").trim()}`)
+    // Checked first because hs.task never settles the promise of a command it cannot start
+    // (an upstream fault, hammer2spoons-aaj).
+    if (!hs.fs.exists(config.gpg)) throw new Error(`could not decrypt ${file}: ${config.gpg} does not exist`)
+
+    // runAsync() resolves when gpg exits zero, and otherwise rejects with an Error that holds
+    // the exit code and the output.
+    let result
+    try {
+        result = await hs.task.runAsync(config.gpg, ["--quiet", "--no-tty", "--decrypt", file])
+    } catch (error) {
+        throw new Error(`could not decrypt ${file}: ${String(error.stderr || error.message || "").trim()}`)
     }
 
-    const entry = parse(result.out).find((candidate) =>
+    const entry = parse(result.stdout || "").find((candidate) =>
         candidate.machine === machine && (!login || candidate.login === login))
     if (!entry || !entry.password) {
         const who = login ? `machine ${machine} login ${login}` : `machine ${machine}`

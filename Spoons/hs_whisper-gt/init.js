@@ -30,10 +30,55 @@
 // read by 10 ms and called that async, so Hammerspoon froze for the length of every
 // transcription. Here a transcriber returns a promise and the state machine awaits it.
 //
-// Commands run through ../lib/shell.js, whose result has the same shape whether the
-// command succeeds, fails or cannot be started.
+// External commands run through commandResult() and taskStart(), below.
 
-const shell = require(__dirname + "/../lib/shell.js")
+/**
+ * Run a command, resolving to `{out, err, code}` whether it succeeds, fails or cannot be
+ * started. Never rejects.
+ *
+ * hs.task.runAsync() resolves when the command exits zero, and otherwise rejects with an
+ * Error that holds the exit code and the output. A command that does not exist is checked
+ * for first, because hs.task never settles the promise of a command it cannot start (an
+ * upstream fault, hammer2spoons-aaj), and several commands here come from the settings.
+ *
+ * @param {string} launchPath The executable.
+ * @param {string[]} args Passed as an argument list.
+ * @param {string} [input] Written to the command's standard input, which is then closed.
+ * @returns {Promise<{out: string, err: string, code: number}>} `code` is -1 when the
+ *   command could not be started.
+ */
+async function commandResult(launchPath, args, input) {
+    if (!hs.fs.exists(launchPath)) return { out: "", err: `${launchPath} does not exist`, code: -1 }
+    try {
+        const result = await hs.task.runAsync(launchPath, args, input === undefined ? {} : { input: input })
+        return { out: result.stdout || "", err: result.stderr || "", code: result.exitCode }
+    } catch (error) {
+        if (typeof error.exitCode === "number") {
+            return { out: error.stdout || "", err: error.stderr || "", code: error.exitCode }
+        }
+        return { out: "", err: error.message || String(error), code: -1 }
+    }
+}
+
+/**
+ * Start a long-running command, such as a server or a recorder, and return its task.
+ *
+ * @param {string} launchPath The executable.
+ * @param {string[]} args Passed as an argument list.
+ * @param {object} handlers `onOutput(kind, chunk)`, with kind "stdout" or "stderr", and
+ *   `onExit(code)`.
+ * @returns {?object} The task, or null when it could not be started.
+ */
+function taskStart(launchPath, args, handlers) {
+    if (!hs.fs.exists(launchPath)) return null
+    const task = hs.task.create(launchPath, args,
+        (code) => { if (handlers.onExit) handlers.onExit(code) },
+        null,
+        (kind, chunk) => { if (handlers.onOutput) handlers.onOutput(kind, chunk) })
+    if (!task) return null
+    task.start()
+    return task.isRunning ? task : null
+}
 
 // MARK: - User-configurable settings
 
@@ -351,7 +396,7 @@ async function executableResolve(command) {
     if (command.startsWith("/")) return hs.fs.exists(command) ? command : null
 
     // A login shell, so that PATH is the one the user would see.
-    const found = await shell.commandRun("/bin/zsh", ["-l", "-c", `command -v ${command}`])
+    const found = await commandResult("/bin/zsh", ["-l", "-c", `command -v ${command}`])
     const path = (found.out || "").trim()
     return found.code === 0 && path ? path : null
 }
@@ -961,7 +1006,7 @@ async function filterApply(text, filter = filterActive()) {
     // A login shell, so the filter sees the PATH the user would have at a prompt. That is
     // slow — a shell startup per filtered dictation — and deliberate: these commands are
     // usually scripts in the user's own bin directory.
-    const result = await shell.commandRunInput("/bin/zsh", ["-l", "-c", filter.cmd], text)
+    const result = await commandResult("/bin/zsh", ["-l", "-c", filter.cmd], text)
     if (result.code !== 0) {
         return failed(`exit ${result.code}: ${firstLine(result.err || result.out)}`)
     }
@@ -1096,7 +1141,7 @@ async function processorRun(processor, text, details) {
     const exports = [`WHISPER_LANG=${shellQuote(details.lang)}`]
     if (details.chunk !== undefined) exports.push(`WHISPER_CHUNK=${shellQuote(details.chunk)}`)
     const command = `export ${exports.join(" ")}; ${processor.cmd}`
-    const result = await shell.commandRunInput("/bin/zsh", ["-l", "-c", command], text)
+    const result = await commandResult("/bin/zsh", ["-l", "-c", command], text)
     if (result.code !== 0) {
         failed(`exit ${result.code}: ${firstLine(result.err || result.out)}`)
         return
@@ -1194,7 +1239,7 @@ const transcribers = {
                 "--task", translate ? "translate" : "transcribe"
             ]
             if (lang !== LANGUAGE_AUTO) args.push("--language", lang)
-            const result = await shell.commandRun(config.whisperkitCmd, args)
+            const result = await commandResult(config.whisperkitCmd, args)
             if (result.code !== 0) {
                 throw new Error(`whisperkit-cli exited ${result.code}: ` +
                     firstLine(result.err || result.out))
@@ -1228,7 +1273,7 @@ const transcribers = {
                 "--output-txt", audioFile
             ]
             if (translate) args.push("--translate")
-            const result = await shell.commandRun(config.whispercliCmd, args)
+            const result = await commandResult(config.whispercliCmd, args)
             if (result.code !== 0) {
                 throw new Error(`whisper-cli exited ${result.code}: ` +
                     firstLine(result.err || result.out))
@@ -1296,7 +1341,7 @@ const transcribers = {
 
             notify("init", "info", "Starting the whisper server…")
             const self = transcribers.whisperserver
-            self.task = shell.commandStart(config.whisperserverCmd, args, {
+            self.task = taskStart(config.whisperserverCmd, args, {
                 onOutput: (kind, chunk) => logDebug(`whisper-server ${kind}: ${chunk.trim()}`),
                 onExit: (code) => {
                     logDebug(`whisper-server exited ${code}`)
@@ -1468,7 +1513,7 @@ const transcribers = {
  * anyone recording with sox.
  */
 async function audioPeak(audioFile) {
-    const result = await shell.commandRun(config.soxCmd, [audioFile, "-n", "stat"])
+    const result = await commandResult(config.soxCmd, [audioFile, "-n", "stat"])
     const report = `${result.err || ""}${result.out || ""}`
 
     const read = (label) => {
@@ -1518,7 +1563,7 @@ const recorders = {
             let exitReached
             self.exited = new Promise((resolve) => { exitReached = resolve })
 
-            self.task = shell.commandStart(config.soxCmd, args, {
+            self.task = taskStart(config.soxCmd, args, {
                 onOutput: (kind, chunk) => logDebug(`sox ${kind}: ${chunk.trim()}`),
                 onExit: (code) => {
                     self.task = null
@@ -1841,9 +1886,9 @@ const recorders = {
             const self = recorders.streaming
             self.disconnect()
 
-            const user = await shell.commandRun("/usr/bin/id", ["-u"])
+            const user = await commandResult("/usr/bin/id", ["-u"])
             const target = `gui/${(user.out || "").trim()}/${config.streamingLaunchAgent}`
-            const kicked = await shell.commandRun("/bin/launchctl", ["kickstart", "-k", target])
+            const kicked = await commandResult("/bin/launchctl", ["kickstart", "-k", target])
             if (kicked.code !== 0) {
                 return `launchctl kickstart ${target} failed: ${(kicked.err || kicked.out || "").trim()}`
             }
