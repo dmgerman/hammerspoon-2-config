@@ -1436,6 +1436,51 @@ interactive.use("hs_sidecar-gt", {
     }
 });
 
+// Spoons from other people's repositories.
+//
+// Each is installed from the commit whose code was reviewed, and its installed copy in
+// Spoons/<name> is not committed here: Spoons/.gitignore lists it. So it is installed on the
+// first load on each machine, from that commit, and loaded when the download finishes, a few
+// seconds after the rest of the configuration. Pinning the commit means hs.spoons.update()
+// never replaces it with code that has not been reviewed. A copy installed from another commit
+// is still loaded, with a warning, rather than replaced.
+//
+// To move to a newer commit, review the new code, then delete Spoons/<name> and change the
+// commit here.
+function externalSpoonUse(name, source, commit, spec) {
+    const installed = hs.spoons.installed().find((s) => s.name === name);
+    if (installed) {
+        if (installed.commit !== commit) {
+            console.warn(`[init] ${name} is installed from ${installed.commit}, not the reviewed ${commit}`);
+        }
+        return interactive.use(name, spec);
+    }
+    console.log(`[init] installing ${name} from ${source} at ${commit}`);
+    hs.spoons.install(name, { source: source, ref: commit })
+        .then(() => interactive.use(name, spec))
+        .catch((e) => console.error(`[init] installing ${name} from ${source} failed: ${e.code} ${e.message}`));
+    return null;
+}
+
+// Presentify, from github.com/blagerweij/Spoons2, by Barry Lagerweij, under the Apache 2.0
+// licence. Version 1.1.0, reviewed at commit a82f5c6. No hotkeys are passed: its defaults,
+// ctrl-A, ctrl-S and ctrl-L, would take those keys from Emacs and the terminal.
+//
+// While drawing it takes every left and right click outside the menu bar, and the keys
+// Escape, F, L, R, O, 1-6, + and -. A right click opens its menu of tools, colours and
+// thicknesses, which is also shown as an item in the menu bar. That item exists only while
+// drawing, and cannot be turned off: Presentify has no setting for it. Escape stops drawing
+// and clears it.
+externalSpoonUse("Presentify", "blagerweij/Spoons2", "a82f5c60f9c93c08e093677d584753fe5d8ac5d1", {
+    commands: (interactive, presentify) => {
+        interactive.define({
+            name: "screen-draw",
+            doc: "Start or stop drawing on the screen. While drawing, F, L, R and O choose the tool, 1-6 the colour, and Escape stops.",
+            fn: () => presentify.bindings.draw.pressed()
+        });
+    }
+});
+
 interactive.define({
     name: "keyboard-paste-simulate",
     doc: "Send cmd-v to the focused application.",

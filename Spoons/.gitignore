@@ -1,1 +1,5 @@
 *.profraw
+
+# Spoons from other repositories, installed by externalSpoonUse() in init.js and never
+# committed. See "How a Spoon is loaded" in CLAUDE.md.
+Presentify/

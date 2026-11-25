@@ -47,6 +47,19 @@ Each is reached through a symbolic link of its name in `Spoons/`, such as
 `Spoons/hs_window-gt -> ../hammer2spoons/Spoons/hs_window-gt.spoon2`. A Spoon that has not yet
 moved to either is still a directory in `Spoons/`.
 
+A Spoon from someone else's repository, such as `Presentify` from `blagerweij/Spoons2`, is
+handled differently. Every Spoon taken from `blagerweij/Spoons2`, and from any other outside
+repository, follows the same four rules:
+
+1. Its code is read in full before it is installed, at one commit, looking for anything
+   suspicious: network, shell, file or clipboard access, and keys or mouse events it takes.
+2. `init.js` loads it with `externalSpoonUse(name, source, commit, spec)`, pinned to that
+   commit. This installs it on a machine where it is missing, so it does not need to be
+   committed.
+3. Its directory in `Spoons/` is listed in `Spoons/.gitignore`, and is never committed.
+4. Its default hotkeys are not used. Its functions are reached through commands defined here,
+   bound to keys only when the user asks.
+
 `init.js` loads `hs_interactive-gt` first, with `hs.spoons.load()`, because that Spoon provides
 `use()`. Every other Spoon is loaded with one `interactive.use()` call, which applies its
 settings, defines its commands and binds its keys. A Spoon is loaded after the Spoons it
