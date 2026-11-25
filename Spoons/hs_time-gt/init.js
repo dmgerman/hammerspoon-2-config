@@ -112,13 +112,11 @@ function currentScreen() {
     return win && win.screen ? win.screen : hs.screen.main()
 }
 
-// hs.screen frames have their origin at the top left of the primary display, while a
-// canvas window's frame has its at that display's bottom left, with y growing upwards.
+// A canvas is placed in screen coordinates, as hs.screen is.
 function windowFrameCentredOn(screen) {
     const reference = hs.screen.primary() || screen
     if (!screen || !reference) return null
 
-    const primary = reference.fullFrame
     const area = screen.fullFrame
 
     // The text is centred within the window, so a full-width window centres the clock on
@@ -129,7 +127,7 @@ function windowFrameCentredOn(screen) {
 
     return {
         x: left,
-        y: (primary.y + primary.h) - (top + config.height),
+        y: top,
         w: width,
         h: config.height
     }

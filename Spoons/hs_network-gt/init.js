@@ -581,22 +581,20 @@ function currentScreen() {
     return hs.screen.main() || hs.screen.primary()
 }
 
-// hs.screen frames have their origin at the top left of the primary display, while hs.ui
-// window frames have theirs at its bottom left, with y growing upwards. The eighth and
-// the fifth of the leftover space reproduce the placement of the v1 canvas.
+// A canvas is placed in screen coordinates, as hs.screen is. The eighth and the fifth of the
+// leftover space reproduce the placement of the v1 canvas.
 function bannerFrame() {
     const screen = currentScreen()
     const reference = hs.screen.primary() || screen
     if (!screen || !reference) return { x: 0, y: 0, w: config.bannerWidth, h: config.bannerHeight }
 
-    const primary = reference.fullFrame
     const area = screen.fullFrame
     const left = area.x + (area.w - config.bannerWidth) / 8
     const top = area.y + (area.h - config.bannerHeight) / 5
 
     return {
         x: left,
-        y: (primary.y + primary.h) - (top + config.bannerHeight),
+        y: top,
         w: config.bannerWidth,
         h: config.bannerHeight
     }
