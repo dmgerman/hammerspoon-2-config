@@ -1278,15 +1278,13 @@ function peek() {
         config.peekGap * (items.length - 1)
     const stripWidth = inside + config.peekPadding * 2
 
-    // hs.canvas works in unflipped AppKit coordinates: y counts up from the bottom of the
-    // screen, where accessibility and hs.screen both count down from the top. So the strip's
-    // y is its bottom edge, and sitting it directly under the menu bar means measuring the
-    // menu bar down from the top of the screen and the strip's own height down from there.
-    const under = full.y + full.h - menuBarHeightOf(screen)
+    // A canvas is placed in screen coordinates, as hs.screen and accessibility are, so the
+    // strip's top sits config.peekOffset below the bottom of the menu bar.
+    const under = full.y + menuBarHeightOf(screen)
 
     const canvas = hs.canvas.create({
         x: full.x + full.w - stripWidth - config.peekMargin,
-        y: under - config.peekHeight - config.peekOffset,
+        y: under + config.peekOffset,
         w: stripWidth,
         h: config.peekHeight
     })

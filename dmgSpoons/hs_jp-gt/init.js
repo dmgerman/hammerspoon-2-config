@@ -503,16 +503,13 @@ function panelPage(body) {
 }
 
 /**
- * The frame for the panel, in hs.ui window coordinates.
- *
- * A screen's frame has its origin at the top left of the primary screen, with y increasing
- * downwards; an hs.ui window's has it at the bottom left, with y increasing upwards.
+ * The frame for the panel. An hs.ui window is placed in screen coordinates, as a screen's
+ * frame is, with y = 0 at the top of the primary screen.
  */
 function panelFrame() {
     const focused = hs.window.focusedWindow()
     const screen = (focused && focused.screen) || hs.screen.main() || hs.screen.primary()
     const area = screen.fullFrame
-    const primary = hs.screen.primary().fullFrame
 
     const settings = config.panel
     const width = area.w * settings.width
@@ -520,7 +517,7 @@ function panelFrame() {
     const top = area.y + area.h * settings.top
     return {
         x: left,
-        y: (primary.y + primary.h) - (top + settings.height),
+        y: top,
         w: width,
         h: settings.height
     }

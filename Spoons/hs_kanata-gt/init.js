@@ -356,17 +356,14 @@ function layoutCompute(text, details) {
 
 // The canvas frame for `layout` on `screen`. The centre of the layer name sits on
 // (xPos, yPos) of the screen's usable area, and any details extend to its right.
-//
-// hs.screen measures y downwards from the top of the primary display and a canvas window
-// upwards from its bottom, so the top of the canvas has to be converted.
+// A canvas is placed in screen coordinates, as hs.screen is.
 function canvasFrame(screen, primary, layout) {
     const area = screen.frame
-    const reference = primary.fullFrame
     const left = area.x + area.w * config.xPos - layout.nameW / 2
     const top = area.y + area.h * config.yPos - layout.h / 2
     return {
         x: left,
-        y: (reference.y + reference.h) - (top + layout.h),
+        y: top,
         w: layout.w,
         h: layout.h
     }

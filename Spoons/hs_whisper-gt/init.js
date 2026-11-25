@@ -746,15 +746,11 @@ function indicatorShow() {
     const width = (image.size.w * (area.h / 5)) / image.size.h
     const height = area.h / 5
 
-    // hs.screen measures y downwards from the top of the primary display and a canvas
-    // measures it upwards from that display's bottom, so the screen's bottom edge has to be
-    // worked out before anything can be centred above it.
-    const primary = reference.fullFrame
-    const bottom = (primary.y + primary.h) - (area.y + area.h)
+    // A canvas is placed in screen coordinates, as hs.screen is.
 
     indicatorCanvas = hs.canvas.create({
         x: area.x + (area.w - width) / 2,
-        y: bottom + (area.h - height) / 2,
+        y: area.y + (area.h - height) / 2,
         w: width,
         h: height
     })

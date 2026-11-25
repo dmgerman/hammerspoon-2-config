@@ -672,17 +672,15 @@ function message(text, duration, options) {
     if (!screen || !reference) return module.exports
 
     const area = screen.fullFrame
-    const primary = reference.fullFrame
 
-    // Upper left, as the Hammerspoon 1 canvas was. hs.screen measures y downwards from the
-    // top of the primary display and a canvas upwards from its bottom, hence the
-    // conversion.
+    // Upper left, as the Hammerspoon 1 canvas was. A canvas is placed in screen coordinates,
+    // as hs.screen is.
     const left = area.x + (area.w - settings.width) / 8
     const top = area.y + (area.h - settings.height) / 4
 
     messageWindow = hs.canvas.create({
         x: left,
-        y: (primary.y + primary.h) - (top + settings.height),
+        y: top,
         w: settings.width,
         h: settings.height
     })
@@ -782,16 +780,14 @@ function windowAlert(text, duration, options) {
  *        optionally hint, hintSize and hintColor for a smaller line beneath the text.
  */
 function alertBand(frame, text, settings) {
-    const primary = hs.screen.primary().fullFrame
     const hintHeight = settings.hint ? settings.hintSize + 12 : 0
     const height = settings.textSize + 40 + hintHeight
     const top = frame.y + (frame.h - height) / 2
 
-    // A window frame measures y downwards from the top of the primary display, and a
-    // canvas measures it upwards from the bottom, as in message().
+    // A canvas is placed in screen coordinates, as a window frame is.
     const canvas = hs.canvas.create({
         x: frame.x,
-        y: (primary.y + primary.h) - (top + height),
+        y: top,
         w: frame.w,
         h: height
     })
