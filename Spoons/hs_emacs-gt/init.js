@@ -434,19 +434,12 @@ function unbindAll() {
 /**
  * The window with this identifier, or null.
  *
- * Asks hs_windowfilter-gt first, which holds every window in memory. Otherwise
  * hs.window.forID() asks the window server which application owns the window, and asks only
- * that application.
+ * that application. It used to be the fallback after hs_windowfilter-gt's records, which
+ * hammer2spoons-rr1.10 removes.
  */
 function windowById(id) {
-    const wanted = Number(id)
-
-    const tracker = hs.spoons ? hs.spoons["hs_windowfilter-gt"] : null
-    if (tracker) {
-        const found = tracker.default.records().find((record) => record.state.id === wanted)
-        if (found) return found.window
-    }
-    return hs.window.forID(wanted)
+    return hs.window.forID(Number(id))
 }
 
 /**
