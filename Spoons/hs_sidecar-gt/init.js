@@ -70,39 +70,24 @@ function scriptErrorMessage(stderr) {
  *
  * @returns {Promise<boolean>} Whether the iPad is connected.
  */
-function displayExtend() {
-    return new Promise((resolve) => {
-        let out = ""
-        let err = ""
-        const task = hs.task.create("/usr/bin/osascript",
-            ["-l", "JavaScript", config.scriptPath, config.ipadName ?? ""],
-            (code) => {
-                if (code === 0) {
-                    const message = out.trim() || "Sidecar connected"
-                    log(message)
-                    alert(`Sidecar: ${message}`, 3)
-                    resolve(true)
-                } else {
-                    const message = scriptErrorMessage(err) || `osascript exited with ${code}`
-                    log(`could not connect: ${message}`)
-                    alert(`Sidecar failed: ${message}`, 6)
-                    resolve(false)
-                }
-            },
-            null,
-            (kind, chunk) => {
-                if (kind === "stdout") out += chunk
-                else if (kind === "stderr") err += chunk
-            })
-
-        if (!task) {
-            log("could not start osascript")
-            alert("Sidecar failed: could not start osascript", 6)
-            resolve(false)
-            return
-        }
-        task.start()
-    })
+async function displayExtend() {
+    let done
+    try {
+        done = await hs.task.runAsync("/usr/bin/osascript",
+            ["-l", "JavaScript", config.scriptPath, config.ipadName ?? ""])
+    } catch (error) {
+        // hs.task.runAsync() rejects when osascript exits non-zero, with the exit code and the
+        // output on the Error.
+        const message = scriptErrorMessage(error.stderr || "") ||
+            (typeof error.exitCode === "number" ? `osascript exited with ${error.exitCode}` : error.message)
+        log(`could not connect: ${message}`)
+        alert(`Sidecar failed: ${message}`, 6)
+        return false
+    }
+    const message = (done.stdout || "").trim() || "Sidecar connected"
+    log(message)
+    alert(`Sidecar: ${message}`, 3)
+    return true
 }
 
 // MARK: - Watching USB

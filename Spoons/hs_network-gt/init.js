@@ -133,27 +133,19 @@ function bytesTotal(counts) {
 /**
  * Run a shell command, resolving to its standard output and exit code.
  *
- * Never rejects: a command that cannot be started resolves with an empty string and a
- * non-zero code, so a caller can treat a failed reading as a missing one.
+ * Never rejects: a command that fails resolves with its output and its non-zero code, so a caller
+ * can treat a failed reading as a missing one. hs.task.runAsync() rejects in that case, with an
+ * Error that holds the exit code and the output, which is turned back into a result here.
  */
-function shellRun(command) {
-    return new Promise((resolve) => {
-        let out = ""
-        const task = hs.task.create("/bin/sh", ["-c", command],
-            (code) => {
-                resolve({out: out, code: code})
-            },
-            null,
-            (kind, chunk) => {
-                if (kind === "stdout") out += chunk
-            })
-
-        if (!task) {
-            resolve({out: "", code: -1})
-            return
-        }
-        task.start()
-    })
+async function shellRun(command) {
+    try {
+        const done = await hs.task.runAsync("/bin/sh", ["-c", command])
+        return { out: done.stdout || "", code: done.exitCode }
+    } catch (error) {
+        return typeof error.exitCode === "number"
+            ? { out: error.stdout || "", code: error.exitCode }
+            : { out: "", code: -1 }
+    }
 }
 
 // MARK: - Persistence

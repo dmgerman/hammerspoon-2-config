@@ -78,33 +78,29 @@ function log(message) {
  *
  * Never rejects. A command that cannot be started resolves with an empty string and a
  * non-zero code, so a caller can treat a failure as an absence rather than catching.
+ *
+ * hs.task.runAsync() rejects when the command exits non-zero, with an Error that holds the exit
+ * code and the output, and that is turned back into a result here. A command that does not exist
+ * is checked for first, because hs.task never settles the promise of a command it cannot start
+ * (Hammerspoon 2 issue #487).
  */
-function run(binary, args) {
-    return new Promise((resolve) => {
-        const started = Date.now()
-        let out = ""
-        let err = ""
-
-        const task = hs.task.create(binary, args,
-            (code) => {
-                if (config.logCommands) {
-                    log(`${args.join(" ")} -> ${code} in ${Date.now() - started}ms`)
-                }
-                resolve({ out: out, err: err, code: code })
-            },
-            null,
-            (kind, chunk) => {
-                if (kind === "stdout") out += chunk
-                else if (kind === "stderr") err += chunk
-            })
-
-        if (!task) {
-            resolve({ out: "", err: "could not start " + binary, code: -1 })
-            return
+async function run(binary, args) {
+    const started = Date.now()
+    let result
+    if (!hs.fs.exists(binary)) {
+        result = { out: "", err: `could not start ${binary}: it does not exist`, code: -1 }
+    } else {
+        try {
+            const done = await hs.task.runAsync(binary, args)
+            result = { out: done.stdout || "", err: done.stderr || "", code: done.exitCode }
+        } catch (error) {
+            result = typeof error.exitCode === "number"
+                ? { out: error.stdout || "", err: error.stderr || "", code: error.exitCode }
+                : { out: "", err: error.message || String(error), code: -1 }
         }
-
-        task.start()
-    })
+    }
+    if (config.logCommands) log(`${args.join(" ")} -> ${result.code} in ${Date.now() - started}ms`)
+    return result
 }
 
 /** Whether a path exists. The module is hs.fs; hs.filesystem is not defined. */
