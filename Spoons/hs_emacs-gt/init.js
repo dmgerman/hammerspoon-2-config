@@ -112,10 +112,11 @@ const dialogAlerts = new Set()
 let unlockTime = Date.now()
 const unlockListeners = new Map()
 
-// Keyed by "cmd+ctrl+space". Held, since a hotkey with no reference left stops firing.
+// Keyed by "cmd+ctrl+space", so that a forwarded key can be found again, and so that stop()
+// can release every one.
 const forwardedKeys = new Map()
 
-// Timers are held for the same reason.
+// The timers that have not fired yet, so that stop() can cancel them.
 const pendingTimers = new Set()
 
 function later(seconds, fn) {
@@ -179,8 +180,7 @@ function waitForFrontmost(seconds) {
  * setFrontmost() rather than launchOrFocus() when Emacs is already running: it raises only
  * Emacs's main window, leaving its other frames where they are, where launchOrFocus brings
  * all of them in front of everything else. It works from a key press, where Hammerspoon is
- * not the frontmost application, which app.activate() did not until Hammerspoon 2 issue
- * #228 was fixed.
+ * not the frontmost application. setFrontmost() was added for Hammerspoon 2 issue #228.
  *
  * launchOrFocus() remains the way to start Emacs when it is not running.
  *

@@ -46,7 +46,7 @@ const config = {
 
 // MARK: - State
 
-// Timers are held: one with no reference left is garbage collected before it fires.
+// The timers that have not fired yet, so that stop() can cancel them.
 const pendingTimers = new Set()
 
 function announce(message) {

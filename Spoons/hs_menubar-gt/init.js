@@ -48,10 +48,8 @@
 // so `element.children.length` is 0 for every element and looks like a real answer of "no
 // children".
 //
-// `element.attributeValue("AXChildren")` works too, and returns proper elements since
-// upstream improved the bridging for issue #221. It used to return plain JavaScript objects
-// with no role, title or performAction, which is why this Spoon reads children through
-// `children()`; either would do now.
+// `element.attributeValue("AXChildren")` returns the same elements (Hammerspoon 2 issue #221).
+// This Spoon reads them through `children()`.
 
 // MARK: - User-configurable settings
 
@@ -782,9 +780,10 @@ function press(name) {
 // 1294's menu bar at 0,0 1800x39. A click posted there goes to the menu bar instead.
 //
 // Hammerspoon 1 could address an event to one application, with CGEventPostToPSN
-// (extensions/eventtap/libeventtap_event.m:685). Hammerspoon 2's hs.eventtap posts only to
-// .cghidEventTap (HSEventTapModule.swift:785), so that route does not exist from JavaScript.
-// See ai/issue_unfiled_eventtap-post-to-application.md.
+// (extensions/eventtap/libeventtap_event.m:685). Hammerspoon 2 can too:
+// hs.eventtap.makeMouseEvent() returns an event whose post(app) delivers it to that application
+// with CGEventPostToPid (HSEventTapEvent.swift:254-260). Whether a right click posted that way
+// reaches an item hidden under the notch has not been tried, so the route below is kept.
 //
 // The click is the only thing that cannot be delivered, though. The menu itself is readable:
 // Caffeine's item has one AXMenu child holding About Caffeine, Preferences…, Activate for and
