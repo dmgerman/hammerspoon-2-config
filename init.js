@@ -894,11 +894,6 @@ interactive.use("hs_streamdeck-gt", {
     }
 });
 
-// Nothing uses hs_windowfilter-gt any more: hs_window-gt (2.5.0), hs_selectWindow-gt (0.4.0) and
-// menus.js use Hammerspoon 2's hs.windowfilter instead (hammer2spoons-rr1.6, rr1.7).
-// hammer2spoons-rr1.10, which deprecates it, stops loading it.
-interactive.use("hs_windowfilter-gt")
-
 // Every window operation lives in the Spoon, so that its undo history has one place
 // through which all of them pass. A command here is a name and a docstring over it.
 interactive.use("hs_window-gt", {
