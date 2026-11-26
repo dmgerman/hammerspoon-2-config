@@ -138,17 +138,32 @@ function applicationsMenu() {
 // whatever a browser tab or an editor buffer happens to be showing, and caching by title
 // would leave a PNG on disk for every title ever seen.
 
-function windowSwitcherMenu() {
-    // From hs_windowfilter-gt, which already tracks every window and holds its title,
-    // application and flags. hs.window.allWindows() walks every running process instead,
-    // so its cost is set by the slowest of them rather than by the number of windows:
-    // about 330ms here since upstream reduced the accessibility timeout for issue #219,
-    // and about 1540ms before that. Asking the tracker costs 1ms.
-    const filter = hs.spoons["hs_windowfilter-gt"]
-    if (!filter) return []
+// The windows the switcher menu lists: the visible standard windows that have a title, from
+// Hammerspoon 2's hs.windowfilter (hammer2spoons-rr1.7). Its listener keeps hs.windowfilter
+// observing windows, so that windows() reads what it holds rather than asking every
+// application. hs.window.allWindows() walks every running process instead, so its cost is set
+// by the slowest of them rather than by the number of windows: about 330ms here since upstream
+// reduced the accessibility timeout for issue #219, and about 1540ms before that.
+const switcherFilter = hs.windowfilter.create({
+    default: { allowRoles: "AXStandardWindow", visible: true, allowTitles: 1 }
+})
+switcherFilter.on("windowDestroyed", () => {})
 
-    return filter.default.records()
-        .filter(({ state }) => state.standard && state.visible && !state.minimized)
+function windowSwitcherMenu() {
+    // The title, application and bundle identifier are read from each window when the menu
+    // opens, about 20 ms for 25 windows: hs.windowfilter holds them but does not return them.
+    return switcherFilter.windows()
+        .map((window) => {
+            const application = window.application
+            return {
+                window,
+                state: {
+                    title: window.title || "",
+                    application: application ? (application.name || "") : "",
+                    bundleID: application ? application.bundleID : null
+                }
+            }
+        })
         .sort((a, b) => {
             const byApp = a.state.application.localeCompare(b.state.application)
             return byApp !== 0 ? byApp : a.state.title.localeCompare(b.state.title)

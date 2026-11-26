@@ -894,9 +894,9 @@ interactive.use("hs_streamdeck-gt", {
     }
 });
 
-// hs_window-gt needs hs_windowfilter-gt, whose events give it the previous window, tell it
-// when a window closes, and move the isolation dimming with the focus. It is loaded here,
-// before hs_window-gt, because hs_window-gt does not load it itself.
+// Nothing uses hs_windowfilter-gt any more: hs_window-gt (2.5.0), hs_selectWindow-gt (0.4.0) and
+// menus.js use Hammerspoon 2's hs.windowfilter instead (hammer2spoons-rr1.6, rr1.7).
+// hammer2spoons-rr1.10, which deprecates it, stops loading it.
 interactive.use("hs_windowfilter-gt")
 
 // Every window operation lives in the Spoon, so that its undo history has one place
@@ -998,8 +998,8 @@ interactive.use("hs_window-gt", {
 });
 
 // Switching between windows, as hs_select_window did in the Hammerspoon 1 configuration.
-// The Spoon keeps the most-recently-used order by subscribing to hs_windowfilter-gt, which
-// it loads itself, so nothing here has to arrange that.
+// The Spoon takes the most-recently-used order from Hammerspoon 2's hs.windowfilter, so nothing
+// here has to arrange that.
 //
 // No keys are bound. These are reachable from the command chooser and can go in a menu; a
 // switcher is worth a key, but which one is not settled yet.
