@@ -24,6 +24,22 @@
 //   * There is no hs.execute, so netstat, route and scutil run under hs.task, and every
 //     reading is asynchronous. A poll cycle never overlaps its predecessor.
 //
+// Traffic per application, since the connection, comes from nettop, which macOS ships and which
+// needs no administrator rights. A sample of nettop lists only each process's open connections,
+// so the bytes of a connection that has closed would be lost. nettop runs instead in delta mode,
+// as one process for the whole connection, printing every config.appTrafficSeconds what each
+// process sent and received in that interval; the Spoon adds the intervals up. Measured on
+// 2026-11-27 (hammer2spoons-41v.1): a 5 MB download that opened and closed within one interval was
+// counted in full. It is on by default and can be turned off per network from the menu.
+//
+// Only the traffic on the session's interface (en0) is counted, as for the session total, so that
+// loopback, AirDrop and Sidecar links, and the traffic inside a VPN tunnel, which also crosses en0
+// encrypted, are not counted. nettop -t wifi (or -t wired) leaves out loopback and utun tunnels,
+// but includes the other links on the Wi-Fi hardware (awdl0, llw0, nan0) and ppp0. Each process's
+// line includes its closed connections but has no interface; the lines of its open connections
+// that follow it do. So the bytes of open connections on any other interface are subtracted. A
+// connection that opens and closes within one interval on such a link stays counted.
+//
 // The banner is an hs.canvas, as in hs_time-gt: one text element, in whatever font
 // bannerFont names, ignoring the mouse so it does not swallow clicks behind it.
 
@@ -68,6 +84,11 @@ const config = {
     // thresholdsSet(), including none at all, persists and overrides this.
     defaultDelta: 10 * 1024 ** 2,
 
+    // Traffic per application: seconds between nettop's reports, and how many applications
+    // the menu lists.
+    appTrafficSeconds: 60,
+    appTrafficShown: 10,
+
     // Cumulative totals, and the event log.
     stateFile: `${hs.appinfo.configDir}/logs/network.json`,
     eventFile: `${hs.appinfo.configDir}/logs/network.log`
@@ -106,6 +127,13 @@ let bannerHideTimer = null
 // the timer next fires. Overlapping cycles would double-count, since each consumes the
 // bytes accumulated since the last snapshot.
 let polling = false
+
+// Traffic per application for the current connection, or null when it is not being counted:
+// {task, since, pending, blocks, perPid: Map("name.pid" -> {in, out}),
+//  labels: Map(pid -> {label, bundle} or null), icons: Map(bundle -> HSImage)}
+let appTraffic = null
+// The window showing the table of traffic by application, or null.
+let appTrafficWindow = null
 
 // MARK: - Formatting
 
@@ -352,6 +380,220 @@ function alertMaybe(name, total) {
     thresholdsDeltaCheck(name, total, cfg)
 }
 
+// MARK: - Traffic per application
+
+/** Whether traffic per application is counted on a network. On unless turned off for it. */
+function appTrafficEnabled(name) {
+    const entry = state.ssids[name]
+    return !(entry && entry.app_traffic === false)
+}
+
+/**
+ * Start nettop in delta mode for the current connection. Each report is a header line
+ * ",bytes_in,bytes_out," followed by one line "name.pid,in,out," per process. The first report
+ * holds the open connections' totals rather than an interval, and is skipped.
+ */
+function appTrafficStart() {
+    appTrafficStop()
+    const iface = session ? session.iface : null
+    const counting = {task: null, since: new Date(), pending: "", blocks: 0, iface, current: null,
+        perPid: new Map(), labels: new Map(), icons: new Map()}
+    // A Wi-Fi interface is one of hs.wifi.interfaces(), which needs no Location permission.
+    const kind = iface && (hs.wifi.interfaces() || []).includes(iface) ? "wifi" : "wired"
+    // Through script, which gives nettop a terminal: writing to a pipe, nettop buffers its output
+    // and delivered nothing in 22 s (measured on 2026-11-27); writing to a terminal, it delivers
+    // each report as it is made. The terminal ends lines with \r\n.
+    const task = hs.task.create("/usr/bin/script",
+        ["-q", "/dev/null", "/usr/bin/nettop",
+         "-d", "-t", kind, "-L", "0", "-s", String(config.appTrafficSeconds), "-x",
+         "-J", "interface,bytes_in,bytes_out"],
+        () => { if (appTraffic === counting) appTraffic = null },
+        null,
+        (kind, chunk) => {
+            if (kind !== "stdout" || appTraffic !== counting) return
+            counting.pending += chunk.replace(/\r/g, "")
+            const lines = counting.pending.split("\n")
+            counting.pending = lines.pop()
+            const fresh = []
+            for (const line of lines) appTrafficLine(counting, line, fresh)
+            if (fresh.length) appTrafficLabelsRead(counting, fresh)
+        })
+    counting.task = task
+    appTraffic = counting
+    task.start()
+}
+
+/**
+ * One line of nettop's report: a header ",interface,bytes_in,bytes_out,", a process "name.pid,,in,out,"
+ * or one of its open connections "tcp4 a<->b,en0,in,out,". The first report is skipped.
+ */
+function appTrafficLine(counting, line, fresh) {
+    if (line.includes(",interface,bytes_in")) {
+        counting.blocks += 1
+        counting.current = null
+        return
+    }
+    if (counting.blocks < 2) return
+    const parts = line.split(",")
+    if (parts.length < 4) return
+    const bytesIn = Number(parts[2]) || 0, bytesOut = Number(parts[3]) || 0
+    const key = parts[0]
+    // A connection's line starts with its protocol ("tcp4 …", "udp6 …"); a process's with name.pid.
+    // A connection without an interface is left as it is.
+    if (parts[1] === "" && /^(tcp|udp)\d* /.test(key)) return
+    if (parts[1] !== "") {
+        // An open connection of the process above, on another interface: not this network's.
+        const total = counting.current
+        if (total && parts[1] !== counting.iface) {
+            total.in = Math.max(total.base.in, total.in - bytesIn)
+            total.out = Math.max(total.base.out, total.out - bytesOut)
+        }
+        return
+    }
+    counting.current = null
+    if (!(bytesIn > 0 || bytesOut > 0)) return
+    const pid = Number(key.slice(key.lastIndexOf(".") + 1))
+    const total = counting.perPid.get(key) || {in: 0, out: 0}
+    // base: the total before this interval, below which a subtraction may not take it.
+    total.base = {in: total.in, out: total.out}
+    total.in += bytesIn
+    total.out += bytesOut
+    counting.perPid.set(key, total)
+    counting.current = total
+    if (pid > 0 && !counting.labels.has(pid)) {
+        counting.labels.set(pid, null)
+        fresh.push(pid)
+    }
+}
+
+/**
+ * Name each new process after the application whose bundle holds its executable, so that
+ * Chrome's helpers count as Google Chrome; any other process keeps its own name, such as ssh or
+ * syncthing. One ps for the processes first seen in a report. A process that has exited by then
+ * keeps its own name.
+ */
+async function appTrafficLabelsRead(counting, pids) {
+    let out = ""
+    try {
+        out = (await hs.task.runAsync("/bin/ps", ["-o", "pid=,comm=", "-p", pids.join(",")])).stdout || ""
+    } catch (error) {
+        out = error.stdout || ""
+    }
+    for (const line of out.split("\n")) {
+        const m = line.match(/^\s*(\d+)\s+(.*)$/)
+        if (!m) continue
+        const app = m[2].match(/^(.*?\/([^/]+)\.app)\//)
+        if (app) counting.labels.set(Number(m[1]), {label: app[2], bundle: app[1]})
+    }
+}
+
+/** An application's icon, from its bundle, read once per connection. */
+function appTrafficIcon(bundle) {
+    if (!appTraffic) return undefined
+    if (!appTraffic.icons.has(bundle)) appTraffic.icons.set(bundle, HSImage.iconForFile(bundle))
+    return appTraffic.icons.get(bundle) || undefined
+}
+
+/** The traffic of every process since the connection, as {in, out}. */
+function appTrafficTotal() {
+    const total = {in: 0, out: 0}
+    for (const t of appTrafficTop(Infinity)) {
+        total.in += t.in
+        total.out += t.out
+    }
+    return total
+}
+
+function htmlEscape(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
+
+/**
+ * Show the traffic by application as a table in a window, whose text can be selected and copied.
+ * Every application is listed, not only the menu's first config.appTrafficShown. A second call
+ * replaces the window.
+ */
+function appTrafficShow() {
+    if (!session || !appTraffic) return
+    const rows = appTrafficTop(Infinity)
+    const total = appTrafficTotal()
+    const since = appTraffic.since.toTimeString().slice(0, 5)
+    const row = (cells, cls) => `<tr${cls ? ` class="${cls}"` : ""}>${cells.map((c, i) =>
+        `<td${i > 0 ? ` class="n"` : ""}>${htmlEscape(c)}</td>`).join("")}</tr>`
+    const html = `<!doctype html><meta charset="utf-8"><style>
+        :root { color-scheme: light dark }
+        body { font: 13px -apple-system, sans-serif; margin: 16px }
+        h1 { font-size: 15px; margin: 0 0 10px }
+        table { border-collapse: collapse }
+        th, td { padding: 3px 12px 3px 0; text-align: left }
+        th { border-bottom: 1px solid #888 }
+        .n { text-align: right; font-variant-numeric: tabular-nums }
+        tr.total td { font-weight: 600; border-bottom: 1px solid #888 }
+        </style>
+        <h1>${htmlEscape(session.name)}: traffic by application since ${since}</h1>
+        <table>
+        <tr><th>Application</th><th class="n">Total</th><th class="n">Received</th><th class="n">Sent</th></tr>
+        ${row(["Session (interface counter)", bytesFormat(session.bytes.in + session.bytes.out), bytesFormat(session.bytes.in), bytesFormat(session.bytes.out)])}
+        ${row(["Sum of applications", bytesFormat(total.in + total.out), bytesFormat(total.in), bytesFormat(total.out)], "total")}
+        ${rows.map((t) => row([t.label, bytesFormat(t.in + t.out), bytesFormat(t.in), bytesFormat(t.out)])).join("\n")}
+        </table>`
+    if (appTrafficWindow) appTrafficWindow.destroy()
+    const screen = (hs.screen.main() || hs.screen.primary()).frame
+    const w = 560, h = Math.min(screen.h - 80, 120 + 24 * (rows.length + 2))
+    const view = hs.ui.webview().loadHTML(html)
+    appTrafficWindow = hs.ui.window({x: screen.x + (screen.w - w) / 2, y: screen.y + (screen.h - h) / 3, w, h})
+        .titled(true)
+        .closable(true)
+        .allowResize(true)
+        .windowTitle("Traffic by application")
+        .level("normal")
+        .webview(view)
+        .show()
+    // Brought forward, so that the table can be selected and copied with the keyboard.
+    const own = hs.application.matchingBundleID(hs.appinfo.bundleIdentifier)
+    if (own) own.activate()
+}
+
+function appTrafficStop() {
+    if (appTrafficWindow) {
+        appTrafficWindow.destroy()
+        appTrafficWindow = null
+    }
+    if (!appTraffic) return
+    const task = appTraffic.task
+    appTraffic = null
+    if (task && task.isRunning) task.terminate()
+}
+
+/**
+ * The applications with the most traffic since the connection, as [{label, bundle, in, out}].
+ * `bundle` is the application's bundle path, or null for a process that is not in one.
+ */
+function appTrafficTop(count) {
+    if (!appTraffic) return []
+    const byLabel = new Map()
+    for (const [key, total] of appTraffic.perPid) {
+        const pid = Number(key.slice(key.lastIndexOf(".") + 1))
+        const named = appTraffic.labels.get(pid)
+        const label = named ? named.label : key.slice(0, key.lastIndexOf("."))
+        const sum = byLabel.get(label) || {label, bundle: named ? named.bundle : null, in: 0, out: 0}
+        sum.in += total.in
+        sum.out += total.out
+        byLabel.set(label, sum)
+    }
+    // A process whose traffic was all on other interfaces is left at 0, and not listed.
+    return [...byLabel.values()].filter((t) => t.in + t.out > 0)
+        .sort((a, b) => (b.in + b.out) - (a.in + a.out)).slice(0, count)
+}
+
+/**
+ * The traffic by application since the connection, as the menu shows it: [{label, in, out}], most
+ * first. Empty when it is not counted on the current network, or before nettop's first report.
+ */
+function applicationTraffic(count = config.appTrafficShown) {
+    return appTrafficTop(count)
+}
+
 // MARK: - Session lifecycle
 
 function sessionStart(iface, name, counter) {
@@ -374,12 +616,14 @@ function sessionStart(iface, name, counter) {
 
     stateSave()
     eventLog(name, "connect", 0, 0)
+    if (appTrafficEnabled(name)) appTrafficStart()
 }
 
 function sessionEnd() {
     if (!session) return
     const total = bytesTotal(session.bytes)
     eventLog(session.name, "disconnect", total, total)
+    appTrafficStop()
     session = null
 }
 
@@ -504,6 +748,54 @@ function menuWifiKillToggle(items) {
     })
 }
 
+function menuAppTraffic(items) {
+    const name = session.name
+    const enabled = appTrafficEnabled(name)
+    if (enabled) {
+        const top = appTrafficTop(config.appTrafficShown)
+        const since = appTraffic ? appTraffic.since.toTimeString().slice(0, 5) : null
+        // Enabled rather than disabled, so that macOS draws them in the normal text colour: a
+        // disabled item is very light grey. Choosing an application's row brings it forward.
+        let rows = top.length
+            ? top.map((t) => ({
+                title: `${t.label}  ${bytesFormat(t.in + t.out)}  (↓${bytesFormat(t.in)} ↑${bytesFormat(t.out)})`,
+                icon: t.bundle ? appTrafficIcon(t.bundle) : undefined,
+                fn: () => appTrafficShow()
+            }))
+            : [{title: `Nothing counted yet: the first report comes ${config.appTrafficSeconds} s after the connection`, disabled: true}]
+        // The first row is the total of every process, not only of the rows listed.
+        if (top.length) {
+            // The session's own count, from the interface's counter, and below it the sum of the
+            // applications. Both count en0 since the connection, so a difference between them is
+            // what nettop missed or added.
+            const total = appTrafficTotal()
+            const counted = session.bytes
+            rows.unshift(
+                {title: `Session  ${bytesFormat(counted.in + counted.out)}  (↓${bytesFormat(counted.in)} ↑${bytesFormat(counted.out)})`,
+                    fn: () => appTrafficShow()},
+                {title: `Sum of applications  ${bytesFormat(total.in + total.out)}  (↓${bytesFormat(total.in)} ↑${bytesFormat(total.out)})`,
+                    fn: () => appTrafficShow()},
+                {title: "-"})
+        }
+        items.push({title: since ? `Traffic by application since ${since}` : "Traffic by application", menu: rows})
+    }
+    items.push({
+        title: `Count traffic by application on ${name}`,
+        checked: enabled,
+        fn: () => {
+            const entry = networkEntry(name)
+            if (enabled) {
+                entry.app_traffic = false
+                appTrafficStop()
+            } else {
+                delete entry.app_traffic
+                if (session && session.name === name) appTrafficStart()
+            }
+            stateSave()
+        }
+    })
+}
+
 function menuNetworkToggle(items) {
     const name = session.name
     if (networkAlertsDisabled(name)) {
@@ -541,6 +833,8 @@ function menuBuild() {
 
     if (session) {
         menuSessionItems(items)
+        items.push({title: "-"})
+        menuAppTraffic(items)
         items.push({title: "-"})
         menuDeltaSubmenu(items)
         menuCapSubmenu(items)
@@ -891,6 +1185,7 @@ function sessionReset() {
     session.absoluteFired = {}
     session.deltaMark = 0
     session.wifiKillFired = false
+    if (appTraffic) appTrafficStart()
     menubarTitleUpdate()
     return module.exports
 }
@@ -999,5 +1294,7 @@ module.exports = {
     trackingToggle,
     trackingPaused,
     sessionReset,
-    cumulativeReset
+    cumulativeReset,
+    applicationTraffic,
+    applicationTrafficShow: appTrafficShow
 }
