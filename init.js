@@ -690,7 +690,7 @@ interactive.use("hs_appleMusic-gt", {
         command("appleMusic-play", "Start or resume playing in Apple Music.", () => music.play());
         // Pauses rather than stopping: after a stop, playing again restarts the album.
         command("appleMusic-pause", "Pause Apple Music, if it is playing.", () => {
-            if (music.isPlaying()) music.playPauseToggle();
+            music.isPlaying().then((playing) => { if (playing) music.playPauseToggle(); });
         });
         command("appleMusic-track-next", "Skip to the next track.", () => music.trackNext());
         command("appleMusic-track-previous", "Go back to the previous track.", () => music.trackPrevious());
