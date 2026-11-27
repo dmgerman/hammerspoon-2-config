@@ -6,11 +6,13 @@ change may break it.
 ## Rules kept elsewhere
 
 The general rules for Hammerspoon 2 code are kept in one place, the submodule's
-`hammer2spoons/CLAUDE.md`. Read it before writing or reviewing code here. It holds:
+`hammer2spoons/CLAUDE.md`, with two parts of it in `hammer2spoons/doc/`. Read them before writing
+or reviewing code here. They hold:
 
 - the API changes to remember, and the permissions that make an API return nothing;
-- the naming conventions, including the one exception for `_<name>`;
-- the writing rules for comments, readmes and issue drafts;
+- in `doc/style.md`, the naming conventions, including the one exception for `_<name>`, and the
+  writing rules for comments, readmes and issue drafts;
+- in `doc/publishing.md`, how Spoons are published and released, including `minimumHSVersion`;
 - the rules on memory, on cost at realistic size, and on workarounds and upstream issues,
   including the AI disclosure that ends every issue draft;
 - the rule for keeping this configuration working, with the `use.status()` check.
