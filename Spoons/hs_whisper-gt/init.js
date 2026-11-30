@@ -849,7 +849,10 @@ function activityMonitorStart() {
     activityTap = hs.eventtap.addWatcher(
         [types.keyDown, types.leftMouseDown, types.rightMouseDown, types.otherMouseDown],
         (event) => {
-            if (event.type === types.keyDown) activityCounts.keys += 1
+            // Hammerspoon 2 renamed the event's type to code (befd7415, after 1.0.0 Beta 4).
+            // type is read as well while builds without the rename are still in use.
+            const code = event.code !== undefined ? event.code : event.type
+            if (code === types.keyDown) activityCounts.keys += 1
             else activityCounts.clicks += 1
         },
         true)

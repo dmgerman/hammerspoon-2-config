@@ -1475,15 +1475,19 @@ function externalSpoonUse(name, source, commit, spec) {
 // thicknesses, which is also shown as an item in the menu bar. That item exists only while
 // drawing, and cannot be turned off: Presentify has no setting for it. Escape stops drawing
 // and clears it.
-externalSpoonUse("Presentify", "blagerweij/Spoons2", "1303e65956c5af8bd84c44a4212631aa41fbed93", {
-    commands: (interactive, presentify) => {
-        interactive.define({
-            name: "screen-draw",
-            doc: "Start or stop drawing on the screen. While drawing, F, L, R and O choose the tool, 1-6 the colour, and Escape stops.",
-            fn: () => presentify.bindings.draw.pressed()
-        });
-    }
-});
+//
+// Disabled on 2026-11-30. Hammerspoon 2 renamed HSEventTapEvent.type to code (befd7415), and
+// Presentify's mouse watcher reads event.type, which is now undefined, so it no longer draws.
+// Its latest version still reads type. hammer2spoons-kux checks again on 2026-12-10.
+// externalSpoonUse("Presentify", "blagerweij/Spoons2", "1303e65956c5af8bd84c44a4212631aa41fbed93", {
+//     commands: (interactive, presentify) => {
+//         interactive.define({
+//             name: "screen-draw",
+//             doc: "Start or stop drawing on the screen. While drawing, F, L, R and O choose the tool, 1-6 the colour, and Escape stops.",
+//             fn: () => presentify.bindings.draw.pressed()
+//         });
+//     }
+// });
 
 interactive.define({
     name: "keyboard-paste-simulate",
