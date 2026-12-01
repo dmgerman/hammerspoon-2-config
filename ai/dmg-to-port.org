@@ -1,0 +1,132 @@
+#+TITLE: Hammerspoon 1 features still to port
+#+DATE: 2026-12-02
+
+What the Hammerspoon 1 configuration (=~/.hammerspoon=) did that this configuration does not,
+or does only in part. Found on 2026-12-02 by comparing what HS1 loaded on any host with what
+=init.js=, =menus.js= and the Spoons here do. Paths are relative to =~/.hammerspoon= for HS1.
+
+Left out on purpose: the IOSurface monitor, the always-on "computer ..." speech listener, the
+resource monitor, and the grid and MenuHammer menus.
+
+* Not ported
+
+** ChatGPT hotkeys
+
+- ⌘⌃⌥Q checks the grammar of the selection.
+- ⇧⌘⌃⌥Q answers the selection as a question.
+- ⌘⌃⌥W replaces the selection through the ChatGPT app.
+- ⌘⌃⌥D chooses a prompt and asks it about the clipboard.
+
+HS1: =init.lua:421-431=, =dmg-ai.lua:257=, =dmg-functions.lua:632=. Here ⌘⌃⌥W shows the
+whisper menu, so ⌘⌃⌥W needs another key.
+
+** Focus the next or the first text field
+
+⌘⌃⌥Y moves the focus to the next text field, ⇧⌘⌃⌥Y to the first. HS1: =init.lua:604-610=.
+
+** USB watcher
+
+HS1: =dmg-usb.lua=.
+
+- Shows an alert for every device plugged in or removed, and logs it to =usblogs.txt=.
+- Plugging in the Canon camera opens OBS and sets the volume; removing it stops the OBS
+  virtual camera.
+- On iridium, a DJI device runs =dji_copy.sh=.
+
+Here USB is watched only to start Sidecar on the iPad, so the API is available.
+
+** Media keys and the video window
+
+HS1: =dmg-functions.lua:433-443=.
+
+- ⌘⌃⌥↑ shows or hides the window playing the video.
+- ⌘⌃⌥↓ plays or pauses.
+- ⌘⌃⌥← and ⌘⌃⌥→ seek.
+
+=hs.eventtap.systemKeyStroke("PLAY")= works (see =features-missing.org=).
+
+** Audio output
+
+HS1: =dmg-functions.lua:591-597=, the audio grid in =dmg-grid.lua=.
+
+- ⌘⌥A chooses the output device; ⌘⌥H selects the headphones. Both call =obj:=, which is
+  probably nil in that scope, so they may not have worked in HS1 either.
+- ⌘⌃⌥S, the audio grid: mute, show the current device, select the headphones, the Marantz or
+  the Mac Studio.
+
+Here there is only =hass-marantz-select=, the system volume, and the "Audio in" placeholder
+on the Stream Deck.
+
+** Goodnotes export to PDF
+
+HS1: =dmg-goodnotes.lua=, item "g" of the apps grid.
+
+** Japanese extras
+
+HS1: =Spoons/hs_jp.spoon/init.lua:122-130=.
+
+- ⌘⌥J, ⌘⌥G and ⌘⌥K look up the selection in Jisho, the glossary and KanjiDamage.
+- Anki search, of the selection and of a kanji.
+- A word to audio.
+- Translation with ollama.
+- Switching to the DeepL app.
+
+Here there are define, Jisho, the translation backends and the kanji chooser.
+
+** Listing the macOS system hotkeys
+
+⇧⌘⌃⌥H. Left in HS1 on purpose: =dmg-functions.lua:621-623= says it has "no version 2
+equivalent yet".
+
+** Console font size
+
+⇧⌘⌃⌥0 and ⇧⌘⌃⌥9 make the console font larger and smaller. HS1: =dmg-be-safe.lua=.
+
+** Checking at startup that the required programs exist
+
+HS1: =init.lua:191=.
+
+* Partly ported
+
+** Countdown
+
+The commands exist, but only ⌘⌃⌥T (the menu) is bound. Unbound: ⌘⌃⌥P, ⇧⌘⌃⌥P, ⇧⌘⌃⌥O and
+⇧⌘⌃⌥K. The pomodoro log per area (=annoy:start_pomodoro=) is missing.
+
+** Whisper
+
+- No keys for abort, transcribe again and next language. HS1 used F13, F14, F15 and ⇧⌘⌃⏎.
+- The "printf format" filter, and the command that edits it, are missing.
+
+** Window keys
+
+- ⌥⇧H, ⌥⇧V and ⌥⇧B (half size) and ⌥⇧M (mouse to the next window) have commands but no keys.
+- Tiling with another window horizontally is missing.
+- The top, middle and bottom thirds are missing.
+
+** Stream Deck
+
+=menus.js= still has five =todo()= buttons. Three of them can be done now:
+
+- "Isolate": =window-isolation-toggle= exists.
+- "Next fullscreen": =fullscreenWindowNextSelect= exists in =hs_selectWindow-gt=, with no
+  command defined for it.
+- "Play/pause": its note says "HS2 has no system key event", which is out of date;
+  =systemKeyStroke("PLAY")= works.
+
+"Audio in" and "Video" depend on the audio and media items above.
+
+Also missing:
+
+- The button for the Google Chat with Ahmed.
+- The second deck's own small layout (Zoom, Goodnotes, Screen Sharing, Bambu); every deck now
+  shows the root menu.
+- Window snapshots in the window switcher, which shows application icons instead.
+
+** Apple Music
+
+HS1 started playing on iridium when it loaded. Here there is only the toggle.
+
+** URL routing
+
+The rule for claude.ai and claude.com, which printed the URL instead of opening it, is gone.

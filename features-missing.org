@@ -5,52 +5,51 @@
 Capabilities that Hammerspoon 1 had and Hammerspoon 2 still does not, found while porting the
 Hammerspoon 1 configuration. Each entry says what it blocks here and what is done instead.
 
-*Last checked on 2026-10-24*, against the debug build at =a394e6b8=, which is upstream
-=f69f9a3e= plus three local commits (=hs.socket=, =exit= and =quit= in =hs2=, and a
-Makefile). Everything else this file once listed has been fixed upstream or no longer
-matters to this configuration, and has been removed.
+*Last checked on 2026-12-02*, against the release build at =ebd39ccd=, which is upstream
+=c0078e67= (=1.0.0-beta.5=) plus three local commits (=exit= and =quit= in =hs2=, a
+Makefile, and =MARKETING_VERSION= in that Makefile). Everything else this file once listed
+has been fixed upstream or no longer matters to this configuration, and has been removed.
+Since the previous check, upstream added =hs.window.forID()= (#457), loading a Spoon from
+any directory (#443) and =hs.socket=, which was a local commit before.
 
 * Summary
 
-| Finding                            | Blocks | Worked around       |
-|------------------------------------+--------+---------------------|
-| No window lookup by identifier     | No     | Yes, filter windows |
-| One Spoon directory, no search path | No     | No                  |
+| Finding                             | Blocks | Worked around       |
+|-------------------------------------+--------+---------------------|
+| Spoons load from one directory only | No     | Yes, symbolic links |
 | Command line client has no =-c=     | No     | Yes, standard input |
 
-* No window lookup by identifier
+* Spoons load from one directory only
 
-Hammerspoon 1 had =hs.window.get(id)=. =hs.window= offers =focusedWindow=, =allWindows=,
-=visibleWindows=, =windowsForApp=, =windowsOnScreen=, =windowAtPoint= and
-=orderedWindows=, but nothing that finds a window by its identifier, although =HSWindow.id=
-exists.
+=hs.spoons.load(name)= loads =<configDir>/Spoons/<name>/init.js=. There is no list of
+directories to search.
 
-*Workaround*: filter =allWindows()=. The edit-with-Emacs round trip in =hs_emacs-gt= needs
-this, because it identifies the window it must paste into by its id.
+=hs.spoons.load(name, { path })= loads a Spoon from any directory, but it is meant for
+developing a Spoon: it logs a warning on every load, so a configuration that loads its
+Spoons this way fills the log.
 
-* One Spoon directory, and no search path
-
-=hs.loadSpoon(name)= loads =<configDir>/Spoons/<name>/init.js= and looks nowhere else.
-
-*Blocks*: keeping Spoons that are specific to this machine apart from generic ones that
-could be published.
+*Worked around*: the published Spoons (=hammer2spoons/Spoons/=) and the private ones
+(=dmgSpoons/=) are kept apart, and each is reached through a symbolic link of its name in
+=Spoons/=.
 
 *Wanted*: a list of directories to search.
 
-=hs.loadSpoon= also returns a cached module, so an edit to a Spoon has no effect until
+=hs.spoons.load= returns the cached module, so an edit to a Spoon has no effect until
 =hs.reload()=. That is reasonable, but worth knowing while developing a Spoon.
 
 * The command line client has no -c option
 
 Hammerspoon 1's =hs -c "code"= was how Emacs called back into Hammerspoon. The Hammerspoon
 2 client, =hs2=, reads code from standard input instead. Its only options are
-=--log-level=, =--no-prompt=, =--version= and =--help=.
+=--log-level=, =--no-prompt=, =--version= and =--help=; =hs2 -c= fails with
+=unknown flag `c'=.
 
 *Workaround*: pipe the code in. From elisp, =call-process-region= sends the code as the
 region, with =--no-prompt= as the argument.
 
 The client evaluates each line of its input separately. A line can hold several statements
-and a trailing =//= comment, but a =const= declared on one line is not visible on the next.
+and a trailing =//= comment, but a =const= or =let= declared on one line is not visible on
+the next.
 
 The client and the application must also be the same build. An out-of-date client fails with
 =Connection to Hammerspoon 2 was lost= for every input, including =1+1=. That reads as
@@ -58,7 +57,7 @@ Hammerspoon 2 being down rather than as a version mismatch.
 
 * Confirmed working
 
-Recorded so that they are not investigated again. The last two rows were listed as missing
+Recorded so that they are not investigated again. The last four rows were listed as missing
 in earlier versions of this file.
 
 | Capability                            | How                                                  |
@@ -83,3 +82,5 @@ in earlier versions of this file.
 | Stream Deck                           | =hs.streamdeck=, images, brightness, callbacks       |
 | Reading a binary file                 | =hs.fs.open(path, "r").readBytes(n)=, a =Uint8Array= |
 | Base64                                | =bytes.toBase64()=, =Uint8Array.fromBase64(text)=    |
+| Window lookup by identifier           | =hs.window.forID(id)=, used by =hs_emacs-gt=         |
+| Raw TCP, UDP and Unix domain sockets  | =hs.socket=                                          |
