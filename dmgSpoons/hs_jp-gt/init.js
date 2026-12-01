@@ -8,6 +8,7 @@
 //     await jp.translate("Hola", { from: "es", to: "en" })
 //     jp.selectionDefine()                                 // the selection, shown in the panel
 //     jp.selectionTranslate("google")
+//     jp.selectionSay()                                    // the selection, said aloud
 //     jp.translateBackendSet("deepl")                      // the backend used from now on
 //     jp.translateBackendSelect()                          // the same, from a chooser
 //
@@ -57,6 +58,13 @@
 // selectionJisho() shows jisho.org's page for the selection in the panel, as version 1's
 // toggle_jisho() did. The page is live: its links can be followed and its search box typed
 // in.
+//
+// ## Saying the selection
+//
+// selectionSay() says the selection aloud with config.speech.voice, through hs.speech. The
+// voice is Kyoko (Enhanced), the Japanese voice the user chose; see
+// ai/2026-11-30-hs-speech.md in the configuration. Speech is queued on hs.speech's shared
+// speaker, so a second selection is said after the first, and hs.speech.stop() silences it.
 //
 // ## The panel
 //
@@ -116,6 +124,12 @@ const config = {
     // How long to wait for the application to answer ⌘C when the selection cannot be read
     // through accessibility.
     copyWaitSeconds: 0.2,
+
+    speech: {
+        // The identifier of the voice selectionSay() uses. It must be installed: System
+        // Settings → Accessibility → Read & Speak → System voice → Manage Voices.
+        voice: "com.apple.voice.enhanced.ja-JP.Kyoko"
+    },
 
     panel: {
         // Where the panel goes, as fractions of the screen holding the focused window. The
@@ -773,6 +787,21 @@ async function selectionJisho() {
     return panelShowURL("Jisho", jishoURL(text))
 }
 
+/**
+ * Say the selection aloud with config.speech.voice.
+ *
+ * @returns {Promise<boolean>} true once it has been said, false when nothing was selected or
+ *   the speech was interrupted.
+ */
+async function selectionSay() {
+    const text = await selection()
+    if (!text) {
+        hs.ui.alert("Nothing is selected").show()
+        return false
+    }
+    return hs.speech.speak(text, { voice: config.speech.voice })
+}
+
 // MARK: - Starting and stopping
 
 function stop() {
@@ -795,6 +824,7 @@ module.exports = {
     selectionDefine,
     selectionTranslate,
     selectionJisho,
+    selectionSay,
     jishoURL,
     panelShow,
     panelShowURL,
@@ -805,6 +835,6 @@ module.exports = {
     stop,
 
     author: "Daniel M German",
-    description: "Japanese tools: dictionary lookup and translation",
-    version: "0.3"
+    description: "Japanese tools: dictionary lookup, translation, and saying the selection",
+    version: "0.4"
 }

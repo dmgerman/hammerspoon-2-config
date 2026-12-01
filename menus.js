@@ -363,6 +363,7 @@ const whisperMenu = [
 // had the same thing: d for the local dictionary, j for Jisho, t for translation, l for
 // DeepL. p shows or hides the panel the results are shown in. Capital G
 // is Google Cloud, which needs a key, beside lower case g for Google's public interface.
+// s says the selection aloud.
 //
 // Every button acts on the selection, so every one closes the menu: the selection is read
 // from the application that has focus, and while the menu is displayed that is not the
@@ -370,6 +371,7 @@ const whisperMenu = [
 const jpMenu = [
     { label: "Define", icon: "myougiden.png", key: "d", command: "jp-selection-define" },
     { label: "Jisho", icon: "jisho-square.png", key: "j", command: "jp-selection-jisho" },
+    { label: "Say", icon: "symbol:speaker.wave.2", key: "s", command: "jp-selection-say" },
     { label: "Panel", icon: "symbol:macwindow", key: "p", command: "jp-panel-toggle" },
     { label: "Translate", icon: "symbol:character.bubble", key: "t", command: "jp-selection-translate" },
     { label: "macOS", icon: "symbol:apple.logo", key: "m", command: "jp-selection-translate-macos" },

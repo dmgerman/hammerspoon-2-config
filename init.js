@@ -341,6 +341,12 @@ interactive.use("hs_jp-gt", {
         });
 
         interactive.define({
+            name: "jp-selection-say",
+            doc: "Say the selection aloud in Japanese, with Kyoko (Enhanced).",
+            fn: () => jp.selectionSay()
+        });
+
+        interactive.define({
             name: "jp-panel-toggle",
             doc: "Hide the Japanese panel, or show it again with what it last held.",
             fn: () => jp.panelToggle()
