@@ -35,7 +35,7 @@ Each has a readme of its own.
 |--------------------+----------------------------------------------------------------------------------------------------------------------------------------------------|
 | [[file:Spoons/hs_interactive-gt/readme.org][hs_interactive-gt]]  | Named commands with interactive argument readers, key bindings by command name, and an M-x style command chooser. It also loads every other Spoon. |
 | [[file:Spoons/hs_menu-gt/readme.org][hs_menu-gt]]         | Hierarchical menus of named commands, independent of the device that displays them, with a keyboard-driven on-screen presenter.                    |
-| [[file:Spoons/hs_streamdeck-gt/readme.org][hs_streamdeck-gt]]   | Displays =hs_menu-gt= menus on Elgato Stream Deck hardware.                                                                                          |
+| [[file:Spoons/hs_streamdeckMenus-gt/readme.org][hs_streamdeckMenus-gt]]   | Displays =hs_menu-gt= menus on Elgato Stream Deck hardware.                                                                                          |
 | [[file:Spoons/hs_countdown-gt/readme.org][hs_countdown-gt]]    | Countdown timer with a screen-edge progress bar, menu bar item, periodic warnings and an end-of-time alert.                                        |
 | [[file:Spoons/hs_time-gt/readme.org][hs_time-gt]]         | A large clock floating above everything, shown briefly on demand or until dismissed.                                                               |
 | [[file:Spoons/hs_emacs-gt/readme.org][hs_emacs-gt]]        | Runs elisp through =emacsclient=, forwards keys into Emacs, and displays what Emacs returns.                                                         |
@@ -65,7 +65,7 @@ countDown.config.defaultLenMinutes = 25;
 countDown.start();
 #+end_src
 
-=hs_menu-gt= and =hs_streamdeck-gt= require =hs_interactive-gt=, and =hs_streamdeck-gt=
+=hs_menu-gt= and =hs_streamdeckMenus-gt= require =hs_interactive-gt=, and =hs_streamdeckMenus-gt=
 also requires =hs_menu-gt=. The rest are independent of each other.
 
 Nothing here reads a setting from my configuration: each Spoon takes its settings from its

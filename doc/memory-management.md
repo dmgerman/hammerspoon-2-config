@@ -61,7 +61,7 @@ When one function serves both a user action and teardown, it must check which ca
 Checking that the object is still registered is enough: by the time a deferred callback
 runs, teardown has removed it.
 
-For example, the Stream Deck presenter in `hs_streamdeck-gt` returns to the root menu when a
+For example, the Stream Deck presenter in `hs_streamdeckMenus-gt` returns to the root menu when a
 menu button with `dismiss` closes the session. The same `close` also runs when `detach()` or
 `stop()` closes the session. Written like this, it reopens the root menu on a deck that has
 been unplugged:
@@ -88,7 +88,7 @@ close: function () {
 ### Remove what you registered
 
 A Spoon that adds a record to a `Map` on connect must delete it on disconnect, and must
-remove its watchers and stop its timers in `stop()`. `hs_streamdeck-gt` does this in
+remove its watchers and stop its timers in `stop()`. `hs_streamdeckMenus-gt` does this in
 `detach()` and `stop()`.
 
 ### Destroy canvases

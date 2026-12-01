@@ -24,7 +24,7 @@ This file holds only what is particular to this configuration.
 | Path                 | Holds                                                                    |
 |----------------------|--------------------------------------------------------------------------|
 | `init.js`            | The configuration. It loads every Spoon and defines the user's commands and keys. |
-| `menus.js`           | The menu definitions, displayed by `hs_menu-gt` on screen and by `hs_streamdeck-gt` on the Stream Deck. |
+| `menus.js`           | The menu definitions, displayed by `hs_menu-gt` on screen and by `hs_streamdeckMenus-gt` on the Stream Deck. |
 | `dmg-libs/`          | Code of this configuration that is not a Spoon, such as `voice-commands.js`. |
 | `hammer2spoons/`     | The submodule holding the published Spoons, `github.com/dmgerman/hammer2spoons`. |
 | `dmgSpoons/`         | The private Spoons, which name this machine's devices, accounts and files. |

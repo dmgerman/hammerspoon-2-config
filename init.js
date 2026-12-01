@@ -376,7 +376,7 @@ interactive.use("hs_kanji-gt", {
 });
 
 // Menus are defined once and displayed on any device: on screen by hs_menu-gt, and on the
-// Stream Deck by hs_streamdeck-gt. Editing menus.js takes effect on the next reload.
+// Stream Deck by hs_streamdeckMenus-gt. Editing menus.js takes effect on the next reload.
 const menus = require(hs.appinfo.configDir + "/menus.js");
 
 // Runs a command through /bin/sh for its effect, and logs it on the console when it fails.
@@ -885,12 +885,14 @@ interactive.use("hs_hass-gt", {
     }
 });
 
-// setMenu runs through `after`, which use() calls before the Spoon's start(), so every
-// deck already has its menu by the time start() attaches to the hardware.
-interactive.use("hs_streamdeck-gt", {
+// menuSet runs through `after`, which use() calls before the Spoon's start(), so every
+// deck already has its menu by the time start() attaches to the hardware. The Back key keeps
+// the icon from icons/, where the Spoon's default is a system symbol.
+interactive.use("hs_streamdeckMenus-gt", {
+    config: { backButton: { label: "Back", icon: "back.png", background: "#202020" } },
     after: (deck) => {
-        deck.setMenu("A00NA33332Q8DH", menus.rootMenu, "Root");
-        deck.setDefaultMenu(menus.rootMenu, "Root");
+        deck.menuSet("A00NA33332Q8DH", menus.rootMenu, "Root");
+        deck.defaultMenuSet(menus.rootMenu, "Root");
     }
 });
 

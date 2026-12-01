@@ -13,7 +13,7 @@ readme of its own.
 |--------------------------------------------------+-------------------------------------------------|
 | [[file:hs_interactive-gt/][hs_interactive-gt]] | Named commands with interactive argument readers, key bindings by command name, and an M-x style command chooser. Also loads every other Spoon, through =use()=. |
 | [[file:hs_menu-gt/][hs_menu-gt]]               | Hierarchical menus of named commands, independent of the device that displays them, with a keyboard-driven on-screen presenter. |
-| [[file:hs_streamdeck-gt/][hs_streamdeck-gt]]   | Displays =hs_menu-gt= menus on Elgato Stream Deck hardware.                                                     |
+| [[file:hs_streamdeckMenus-gt/][hs_streamdeckMenus-gt]]   | Displays =hs_menu-gt= menus on Elgato Stream Deck hardware.                                                     |
 | [[file:hs_window-gt/][hs_window-gt]]           | Window placement in a grid, resizing, movement between screens, swapping windows, pointer positioning, and a winner-mode style undo history. |
 | [[file:hs_countdown-gt/][hs_countdown-gt]]     | Countdown timer with a screen-edge progress bar, menu bar item, periodic warnings and an end-of-time alert.     |
 | [[file:hs_time-gt/][hs_time-gt]]               | A large clock floating above everything, shown briefly on demand or until dismissed.                           |
@@ -22,5 +22,5 @@ readme of its own.
 | [[file:hs_kanata-gt/][hs_kanata-gt]]           | Shows the active Kanata layer on every screen, and passes Kanata's messages to callbacks. Reconnects when Kanata is restarted. |
 | [[file:hs_kanji-gt/][hs_kanji-gt]]           | Chooses a kanji by Heisig keyword, reading, stroke count or components, from a SQLite database, and types it. |
 
-Three of them depend on another: =hs_menu-gt= and =hs_streamdeck-gt= both need
-=hs_interactive-gt=, and =hs_streamdeck-gt= needs =hs_menu-gt=.
+Three of them depend on another: =hs_menu-gt= and =hs_streamdeckMenus-gt= both need
+=hs_interactive-gt=, and =hs_streamdeckMenus-gt= needs =hs_menu-gt=.

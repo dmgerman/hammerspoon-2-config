@@ -1,4 +1,4 @@
-// Menu definitions, displayed by hs_menu-gt on screen and by hs_streamdeck-gt on the
+// Menu definitions, displayed by hs_menu-gt on screen and by hs_streamdeckMenus-gt on the
 // Stream Deck. Ported from dmg-streamdeck.lua.
 
 // MARK: - Helpers
