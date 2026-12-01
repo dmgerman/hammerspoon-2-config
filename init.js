@@ -458,6 +458,8 @@ interactive.use("hs_emacs-gt", {
         elispCommand("emacs-progress", "Record progress, without a link.",
                      "(call-interactively #'dmg-progress-no-link)");
         elispCommand("emacs-quick-todo", "Add a quick todo.", "(dmg-quick-todo)");
+        elispCommand("emacs-oniwaban-voice-execute", "Run oniwaban's command by voice, in Emacs.",
+                     "(call-interactively #'oniwaban-gt-execute-with-voice)");
 
         interactive.define({
             name: "emacs-execute",
@@ -1353,9 +1355,6 @@ interactive.use("hs_whisper-gt", {
         [["cmd", "ctrl"], "return", "whisper-transcribe-toggle"],
         [["cmd", "ctrl", "alt"], "return", "whisper-transcribe-to-clipboard-toggle"],
         [["cmd", "ctrl", "alt", "shift"], "return", "whisper-transcribe-to-processor-toggle"],
-        // The keypad's Enter key, alone. Taken from every application, so it no longer
-        // types a return anywhere while Hammerspoon 2 is running.
-        [[], "padenter", "whisper-transcribe-to-processor-toggle"],
         [["cmd", "ctrl", "alt"], ";", "whisper-language-select"],
         [["cmd", "ctrl", "alt"], "f", "whisper-filter-select"]
     ]
@@ -1589,6 +1588,10 @@ interactive.keysSet([
     // alt-0 attaches the focused window to a number key; alt-1 to alt-9 then focus the
     // windows attached to them. Bound by hs_window-gt as they are attached.
     [["alt"], "0", "key-to-window-attach"],
+
+    // The keypad's Enter key, alone, runs oniwaban's voice command in Emacs. Taken from every
+    // application, so it no longer types a return anywhere while Hammerspoon 2 is running.
+    [[], "padenter", "emacs-oniwaban-voice-execute"],
 
     // The window switcher. alt-b and alt-tab are swapped from the version 1 configuration,
     // where alt-tab chose from every window and alt-b one window per application. Each Shift
