@@ -173,14 +173,19 @@ instead of waiting."
 
 (defun hammerspoon--start (command buffer sentinel)
   "Start the client, send it COMMAND, and return the process.
-Its output goes to BUFFER and SENTINEL is called when it exits."
-  (let ((proc (make-process :name "hammerspoon"
-                            :buffer buffer
-                            :command (list (executable-find hammerspoon-binary)
-                                           "--no-prompt")
-                            :connection-type 'pipe
-                            :noquery t
-                            :sentinel sentinel)))
+Its output goes to BUFFER and SENTINEL is called when it exits.
+It starts in /tmp when the buffer's directory doesn't exist, which
+`make-process' can't start in."
+  (let* ((default-directory (if (file-directory-p default-directory)
+                                default-directory
+                              "/tmp/"))
+         (proc (make-process :name "hammerspoon"
+                             :buffer buffer
+                             :command (list (executable-find hammerspoon-binary)
+                                            "--no-prompt")
+                             :connection-type 'pipe
+                             :noquery t
+                             :sentinel sentinel)))
     (process-send-string proc command)
     (process-send-eof proc)
     proc))
