@@ -691,6 +691,11 @@ interactive.use("hs_clipboard-gt", {
 });
 
 interactive.use("hs_appleMusic-gt", {
+    // In the synchronized directory, next to hs_atelier-gt's layouts, so that every computer
+    // reads the same list.
+    config: {
+        albumListPath: `${hs.fs.homeDirectory()}/sync/roam/hs2/albums.txt`
+    },
     commands: (interactive, music) => {
         const command = (name, doc, fn) => interactive.define({ name: name, doc: doc, fn: fn });
 

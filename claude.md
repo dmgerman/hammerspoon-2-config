@@ -30,10 +30,10 @@ This file holds only what is particular to this configuration.
 | `dmgSpoons/`         | The private Spoons, which name this machine's devices, accounts and files. |
 | `Spoons/`            | What Hammerspoon 2 loads: a symbolic link for each published or private Spoon, and the Spoons not yet moved. |
 | `icons/`             | The icons the menus use.                                                 |
-| `albums.txt`         | The album list of `hs_appleMusic-gt`.                                    |
 | `doc/memory-management.md` | How to avoid, find and fix memory leaks in the Spoons, including allocation tracing. Read it before investigating memory, and update it when a leak is found, fixed or re-measured. |
 | `features-missing.org` | What Hammerspoon 1 had that Hammerspoon 2 does not.                    |
 | `ai/`                | Drafts and working notes, not committed: upstream issue drafts, measurements, and the issues already filed under `ai/resolved/`. |
+| `~/sync/roam/hs2/`   | Outside this repository: `albums.txt` for `hs_appleMusic-gt` and `atelier.json` for `hs_atelier-gt`, shared between computers. |
 | `logs/`, `clipboard/` | Files written while the configuration runs, not committed.              |
 
 ## How a Spoon is loaded
