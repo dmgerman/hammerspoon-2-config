@@ -1,0 +1,6 @@
+{
+    "name": "hs_atelier-gt",
+    "author": "Daniel German <dmg@turingmachine.org>",
+    "version": "0.1.0",
+    "description": "Saves the window layout of the current Space of each display under a name, and restores it on any computer whose displays have the same resolutions."
+}

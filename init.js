@@ -1120,6 +1120,44 @@ interactive.use("hs_selectWindow-gt", {
     ]
 });
 
+// Named window layouts, kept in ~/sync/roam/hs2/atelier.json. Rarely used, so no keys.
+interactive.use("hs_atelier-gt", {
+    commands: (interactive, atelier) => {
+        // Each opens a prompt or a chooser, so each waits for the command chooser to close.
+        // Save and update receive the window that had focus before the command chooser opened,
+        // which hs.window.focusedWindow() no longer returns by the time they run.
+        interactive.define({
+            name: "atelier-save",
+            doc: "Save the window layout of the current Space of each display under a name.",
+            runDelay: 0.05,
+            interactive: [{ name: "window", reader: interactive.readers.window.implicit }],
+            fn: (window) => atelier.layoutSave(undefined, window)
+        });
+
+        interactive.define({
+            name: "atelier-restore",
+            doc: "Restore a saved window layout whose displays match the connected ones.",
+            runDelay: 0.05,
+            fn: () => atelier.layoutRestore()
+        });
+
+        interactive.define({
+            name: "atelier-update",
+            doc: "Replace a saved window layout with the current one, keeping edited title regular expressions.",
+            runDelay: 0.05,
+            interactive: [{ name: "window", reader: interactive.readers.window.implicit }],
+            fn: (window) => atelier.layoutUpdate(undefined, window)
+        });
+
+        interactive.define({
+            name: "atelier-delete",
+            doc: "Delete a saved window layout.",
+            runDelay: 0.05,
+            fn: () => atelier.layoutDelete()
+        });
+    }
+});
+
 // Dictation. A port of the hs_whisperDictation spoon in ~/.hammerspoon, carrying over what
 // dmg_load_whisper_dictation() set there.
 //

@@ -1,0 +1,129 @@
+* hs_atelier-gt
+
+Saves the window layout of the current Space of each display under a name, and restores it
+later.
+
+It is in =dmgSpoons/= because it has not been published yet; nothing in it is specific to
+this machine.
+
+* Commands
+
+These are defined in =init.js=, without keys.
+
+| Command           | Function            | What it does                                              |
+|-------------------+---------------------+-----------------------------------------------------------|
+| =atelier-save=    | =layoutSave()=      | Asks for a name and saves the current layout under it.    |
+| =atelier-restore= | =layoutRestore()=   | Chooses among the layouts whose displays match, and restores it. |
+| =atelier-update=  | =layoutUpdate()=    | Chooses a layout and replaces it with the current layout. |
+| =atelier-delete=  | =layoutDelete()=    | Chooses a layout and deletes it.                          |
+
+Each function takes the layout's name as an optional argument, and asks for it when it is
+omitted. Saving a name that exists, and deleting, ask for confirmation.
+
+* What is saved
+
+Only standard windows on the current Space of each display are saved. Minimized windows,
+fullscreen windows, windows on other Spaces, the windows of the applications in
+=config.appsExcluded=, and, when =config.appsIncluded= is a list, the windows of applications
+not in it, are not saved and are never moved.
+
+* Restoring
+
+A layout is restored only when the connected displays have the same resolutions as the ones
+it was saved with. Names and display identifiers are not compared, so a layout saved on one
+computer applies to another with the same displays. Two displays of the same resolution are
+paired by position, from left to right and then from top to bottom.
+
+Applications of the layout that are not running are launched, and the restore waits up to
+=config.launchTimeout= seconds for their windows.
+
+Each saved window is a slot. An application's windows are assigned to its slots in three
+passes:
+
+1. *Title.* Each slot takes the frontmost window whose title matches the slot's regular
+   expression.
+2. *Position.* Each remaining slot takes a remaining window within =config.positionTolerance=
+   points of its frame, whatever its title. That window is not moved.
+3. *Most recent.* The remaining slots take the remaining windows, front to back.
+
+The position pass comes before the third so that a window already in its slot stays there
+when its title has changed. Without it, when two windows of an application had both changed
+their titles, the frontmost could take the other's slot, and both would move.
+
+Windows of applications that are not in the layout are never moved. An application's windows
+beyond its number of slots stay where they are. Slots that no window takes are counted in the
+summary, and listed in the console.
+
+With =config.stackingRestore=, the windows are then focused from the back to the front, so
+that they are stacked as they were saved, and the window that had focus has it again.
+
+* The layout file
+
+All layouts are kept in =config.layoutFile=, =~/sync/roam/hs2/atelier.json= by default. It is
+read again by every command, so an edit takes effect without a reload. A file that is not
+valid JSON is reported and is not overwritten. Each write keeps the previous file as
+=atelier.json.bak=.
+
+#+begin_src json
+{
+  "layouts": {
+    "writing": {
+      "saved": "2026-12-27T12:00:00.000Z",
+      "displays": [
+        { "name": "Odyssey G95NC", "width": 7680, "height": 2160, "x": 0, "y": 0 }
+      ],
+      "windows": [
+        {
+          "app": "Emacs",
+          "bundleID": "org.gnu.Emacs",
+          "title": "^.* — Emacs$",
+          "display": 0,
+          "frame": { "x": 0, "y": 30, "w": 3840, "h": 2130 },
+          "focused": true
+        }
+      ]
+    }
+  },
+  "version": 1
+}
+#+end_src
+
+- =windows= are listed from front to back.
+- =display= is an index into =displays=, and =frame= is relative to that display's top left
+  corner.
+- =title= is a regular expression. A saved title is escaped and anchored, so it matches only
+  that title. To match a title that changes, edit it, remembering that JSON doubles each
+  backslash: =\\.= matches a literal dot. =atelier-update= keeps an edited expression as long
+  as it still matches its window.
+- =bundleID= is the application's bundle identifier, or its name when it has none.
+- =app=, display =name= and =saved= are for the reader; they are not used to match.
+
+* Configuration
+
+| Key                 | Default                         | Meaning                                         |
+|---------------------+---------------------------------+-------------------------------------------------|
+| =layoutFile=        | =~/sync/roam/hs2/atelier.json=  | The layout file.                                |
+| =appsExcluded=      | =["net.tenshu.Hammerspoon-2"]=  | Applications never saved or moved, by bundle identifier or name. |
+| =appsIncluded=      | =null=                          | When a list, only these applications are saved or moved. =null= is every application. |
+| =positionTolerance= | =20=                            | Points each edge may differ for a window to count as in its slot. |
+| =launchTimeout=     | =15=                            | Seconds to wait for launched applications' windows. |
+| =stackingRestore=   | =true=                          | Restore the front-to-back order and the focus.  |
+
+* Requirements
+
+Accessibility permission, as for any window control, and =hs_interactive-gt= loaded before
+this Spoon.
+
+* Tests
+
+The tests run inside the running Hammerspoon 2, with the harness copied from
+=hammer2spoons/tests-common/= by its =sync= script; that directory's readme describes it. They
+use their own layout file, and save and move only the test windows they open.
+
+#+begin_src sh
+make test                                   # every tests/*.test.js
+make test TESTS="tests/assign.test.js"      # the given files
+#+end_src
+
+=restore.test.js= opens and moves windows, so the mouse and the keyboard are left alone until
+the results are printed. Launching an application that is not running is not tested.
