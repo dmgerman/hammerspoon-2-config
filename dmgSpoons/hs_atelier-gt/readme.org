@@ -60,9 +60,20 @@ that they are stacked as they were saved, and the window that had focus has it a
 * The layout file
 
 All layouts are kept in =config.layoutFile=, =~/sync/roam/hs2/atelier.json= by default. It is
-read again by every command, so an edit takes effect without a reload. A file that is not
-valid JSON is reported and is not overwritten. Each write keeps the previous file as
-=atelier.json.bak=.
+read again by every command, so an edit takes effect without a reload. Each write keeps the
+previous file as =atelier.json.bak=.
+
+Mistakes in the file are reported, never ignored:
+
+- A file that is not valid JSON, has no =layouts= object, or has a =version= newer than this
+  Spoon reads, is reported by every command and is never overwritten. =atelier-save= reports
+  it before asking for a name.
+- Each layout is checked when it is used. An invalid layout is listed in the choosers with
+  what is wrong with it, and a restore of it is refused with the layout, the window and the
+  problem; every problem is listed in the console. It can still be deleted, or repaired with
+  =atelier-update=, which then cannot keep its edited titles and says so.
+- A restore reports a window that is not at its slot after being moved, an application that
+  had not opened its windows by =config.launchTimeout=, and applications not installed.
 
 #+begin_src json
 {

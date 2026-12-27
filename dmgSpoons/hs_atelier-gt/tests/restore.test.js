@@ -44,6 +44,7 @@ module.exports = [
             await t.wait(0.5)
 
             t.assert.equal(result.moved, 3, "moved")
+            t.assert.equal(result.notMoved, 0, "did not move")
             t.assert.equal(result.notFound, 0, "not found")
             // The third window kept its title, so it is back in its own slot.
             t.assert.frameEqual(windows[2].frame, frames[2], "the window whose title matched")

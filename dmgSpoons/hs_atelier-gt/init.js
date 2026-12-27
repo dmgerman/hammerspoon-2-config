@@ -107,28 +107,110 @@ function resolutionText(display) {
 
 // MARK: - Layout file
 
+/** Whether a value is a plain object, not null and not an array. */
+function isObject(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+/** Whether a value is a finite number, and above zero when positive is true. */
+function isNumber(value, positive) {
+    return typeof value === "number" && Number.isFinite(value) && (!positive || value > 0)
+}
+
+/**
+ * What is wrong with a layout read from the file, so that a restore never acts on a layout it
+ * cannot read, and the user is told which entry to fix.
+ *
+ * A title that is not a valid regular expression is not listed: slotsAssign() reports it, and
+ * the slot can still be filled by the position and most recent passes.
+ *
+ * @param {*} layout One value of the file's "layouts" object.
+ * @returns {string[]} One message for each problem; empty when the layout is valid.
+ */
+function layoutProblems(layout) {
+    if (!isObject(layout)) return ["is not an object"]
+    const problems = []
+
+    const displays = layout.displays
+    if (!Array.isArray(displays) || !displays.length) {
+        problems.push(`"displays" is not a list of at least one display`)
+    } else {
+        displays.forEach((d, i) => {
+            if (!isObject(d)) {
+                problems.push(`display ${i} is not an object`)
+            } else if (!isNumber(d.width, true) || !isNumber(d.height, true) || !isNumber(d.x) || !isNumber(d.y)) {
+                problems.push(`display ${i} needs numbers "width", "height", "x" and "y"`)
+            }
+        })
+    }
+
+    if (!Array.isArray(layout.windows)) {
+        problems.push(`"windows" is not a list`)
+        return problems
+    }
+    const displayCount = Array.isArray(displays) ? displays.length : 0
+    layout.windows.forEach((w, i) => {
+        const label = isObject(w) && typeof w.app === "string" ? `window ${i} (${w.app})` : `window ${i}`
+        if (!isObject(w)) {
+            problems.push(`${label} is not an object`)
+            return
+        }
+        if (typeof w.bundleID !== "string" || !w.bundleID) problems.push(`${label}: "bundleID" is not a string`)
+        if (typeof w.title !== "string") problems.push(`${label}: "title" is not a string`)
+        if (!Number.isInteger(w.display) || w.display < 0 || w.display >= displayCount) {
+            problems.push(`${label}: display ${JSON.stringify(w.display)} does not exist`)
+        }
+        const f = w.frame
+        if (!isObject(f) || !isNumber(f.x) || !isNumber(f.y) || !isNumber(f.w, true) || !isNumber(f.h, true)) {
+            problems.push(`${label}: "frame" needs numbers "x", "y", "w" and "h", the last two above zero`)
+        }
+        if (w.focused !== undefined && typeof w.focused !== "boolean") problems.push(`${label}: "focused" is not true or false`)
+    })
+    return problems
+}
+
 /**
  * Read the layout file.
  *
+ * Only the file as a whole is checked here. Each layout is checked with layoutProblems() where
+ * it is used, so that one layout with a mistake does not make the others unusable.
+ *
  * @returns {object} `{version, layouts}`. A missing file gives no layouts.
- * @throws {Error} When the file exists and is not a valid layout file. Such a file is never
- *         written, so that a mistake made while editing it is not lost.
+ * @throws {Error} When the file exists and cannot be read, is not valid JSON, has no
+ *         "layouts" object, or was written by a newer version of this Spoon. Such a file is
+ *         never written, so that a mistake made while editing it is not lost.
  */
 function fileRead() {
     const path = layoutFilePath()
     if (!hs.fs.exists(path)) return { version: FILE_VERSION, layouts: {} }
     const text = hs.fs.read(path)
-    if (text === null) throw new Error(`cannot read ${path}`)
+    if (typeof text !== "string") throw new Error(`cannot read ${path}`)
     let data
     try {
         data = JSON.parse(text)
     } catch (e) {
         throw new Error(`${path} is not valid JSON: ${e.message}`)
     }
-    if (!data || typeof data.layouts !== "object" || Array.isArray(data.layouts)) {
+    if (!isObject(data) || !isObject(data.layouts)) {
         throw new Error(`${path} has no "layouts" object`)
     }
+    if (data.version !== undefined && !(isNumber(data.version) && data.version <= FILE_VERSION)) {
+        throw new Error(`${path} has version ${JSON.stringify(data.version)}; this Spoon reads version ${FILE_VERSION}`)
+    }
     return data
+}
+
+/** A layout from the file, or an Error naming what is wrong with it. */
+function layoutGet(data, name) {
+    const layout = data.layouts[name]
+    if (layout === undefined) throw new Error(`no layout named "${name}"`)
+    const problems = layoutProblems(layout)
+    if (problems.length) {
+        for (const problem of problems) console.error(`[hs_atelier-gt] layout "${name}": ${problem}`)
+        const more = problems.length > 1 ? ` (and ${problems.length - 1} more, listed in the console)` : ""
+        throw new Error(`layout "${name}" is invalid: ${problems[0]}${more}`)
+    }
+    return layout
 }
 
 /**
@@ -142,14 +224,19 @@ function fileWrite(data) {
     const path = layoutFilePath()
     const backup = `${path}.bak`
     const temporary = `${path}.tmp`
-    hs.fs.mkdir(directoryOf(path))
+    const directory = directoryOf(path)
+    if (!hs.fs.isDirectory(directory) && !hs.fs.mkdir(directory)) {
+        throw new Error(`cannot create ${directory}`)
+    }
 
     data.version = FILE_VERSION
     if (!hs.fs.write(temporary, JSON.stringify(data, null, 2) + "\n", false)) {
         throw new Error(`cannot write ${temporary}`)
     }
     if (hs.fs.exists(path)) {
-        if (hs.fs.exists(backup)) hs.fs.deletePath(backup)
+        if (hs.fs.exists(backup) && !hs.fs.deletePath(backup)) {
+            throw new Error(`cannot delete the old backup ${backup}`)
+        }
         if (!hs.fs.move(path, backup)) {
             throw new Error(`cannot move ${path} to ${backup}: ${hs.fs.lastError && hs.fs.lastError.message}`)
         }
@@ -252,7 +339,9 @@ function windowsEligible(focused) {
                 if (!win.screen) continue
                 result.push(win)
             } catch (e) {
-                // A window that closed while being read is skipped.
+                // Usually a window that closed while being read. It is skipped, and logged in
+                // case it is something else.
+                console.log(`[hs_atelier-gt] window ${id} skipped: ${e.message}`)
             }
         }
     }
@@ -393,44 +482,61 @@ function layoutCapture(focused) {
 // MARK: - Choosers
 
 /**
- * The layouts as chooser rows.
+ * The layouts as chooser rows. An invalid layout is listed too, with what is wrong with it, so
+ * that it does not disappear from the chooser without explanation; choosing it reports the
+ * problem.
  *
- * @param {boolean} matchingOnly Only the layouts whose displays match the connected ones.
- * @returns {object[]} Rows of `{text, subText, value}`, sorted by name.
+ * @param {object} data fileRead().
+ * @param {boolean} matchingOnly Leave out the valid layouts whose displays do not match the
+ *        connected ones.
+ * @returns {{rows: object[], hidden: number}} Rows of `{text, subText, value}`, sorted by name,
+ *          and how many layouts were left out because their displays differ.
  */
-function layoutChoices(matchingOnly) {
-    let data
-    try {
-        data = fileRead()
-    } catch (e) {
-        report(e.message, 5)
-        return []
-    }
+function layoutChoices(data, matchingOnly) {
     const current = displaysCurrent()
     const rows = []
+    let hidden = 0
     for (const name of Object.keys(data.layouts).sort()) {
         const layout = data.layouts[name]
-        const match = displaysMatch(layout.displays || [], current)
-        if (matchingOnly && match.reason) continue
+        const problems = layoutProblems(layout)
+        if (problems.length) {
+            rows.push({ text: name, subText: `invalid: ${problems[0]}`, value: name })
+            continue
+        }
+        const match = displaysMatch(layout.displays, current)
+        if (matchingOnly && match.reason) {
+            hidden += 1
+            continue
+        }
         const parts = [
-            `${(layout.windows || []).length} windows`,
-            (layout.displays || []).map(resolutionText).join(" + "),
+            `${layout.windows.length} windows`,
+            layout.displays.map(resolutionText).join(" + "),
             `saved ${String(layout.saved || "").slice(0, 10)}`
         ]
         if (match.reason) parts.push(`displays differ: ${match.reason}`)
         rows.push({ text: name, subText: parts.join(" · "), value: name })
     }
-    return rows
+    return { rows, hidden }
 }
 
-/** Ask the user to choose a layout. Resolves to its name, or null. */
-function layoutChoose(placeholder, matchingOnly) {
+/**
+ * Ask the user to choose a layout.
+ *
+ * The file is read before the chooser opens. When it cannot be read, the error is thrown to
+ * the command, which reports it once; no chooser and no second alert are shown.
+ *
+ * @returns {Promise<string|null>} The name chosen, or null when there was nothing to choose or
+ *          the chooser was cancelled.
+ */
+async function layoutChoose(placeholder, matchingOnly) {
+    const { rows, hidden } = layoutChoices(fileRead(), matchingOnly)
+    if (!rows.length) {
+        if (hidden) report(`no layout matches these displays; ${hidden} saved for other displays`)
+        else report(`no layouts saved in ${layoutFilePath()}`)
+        return null
+    }
     const ui = interactive()
-    return ui.readerRun(ui.readers.choice.prompted, {
-        placeholder: placeholder,
-        choices: () => layoutChoices(matchingOnly),
-        empty: matchingOnly ? "atelier: no layout matches these displays" : "atelier: no layouts saved"
-    })
+    return ui.readerRun(ui.readers.choice.prompted, { placeholder: placeholder, choices: rows })
 }
 
 /** Ask the user to confirm an action. Resolves to true or false. */
@@ -448,7 +554,9 @@ function confirm(text) {
  * Save the current layout under a name.
  *
  * The windows are recorded before the name is asked for, because the prompt brings
- * Hammerspoon 2 to the front, which changes the focused window and the stacking order.
+ * Hammerspoon 2 to the front, which changes the focused window and the stacking order. The
+ * file is read before the prompt too, so that a file that cannot be read is reported before
+ * the user types a name, and read again after it, in case it was edited meanwhile.
  *
  * @param {string} [name] Asked for when omitted.
  * @param {object} [focused] The window that had focus, when the caller recorded it.
@@ -457,6 +565,7 @@ function confirm(text) {
 async function layoutSave(name, focused) {
     try {
         const captured = layoutCapture(focused)
+        fileRead()
         if (name === undefined) {
             const ui = interactive()
             name = await ui.readerRun(ui.readers.string.prompted, { name: "Name of the layout" })
@@ -465,7 +574,7 @@ async function layoutSave(name, focused) {
         if (!name) return false
 
         const data = fileRead()
-        if (data.layouts[name] && !(await confirm(`Replace layout "${name}"`))) return false
+        if (data.layouts[name] !== undefined && !(await confirm(`Replace layout "${name}"`))) return false
         data.layouts[name] = captured.layout
         fileWrite(data)
         report(`saved "${name}": ${captured.layout.windows.length} windows`)
@@ -481,7 +590,8 @@ async function layoutSave(name, focused) {
  *
  * A slot's title regular expression, which the user may have edited, is kept when it matches
  * the title of the window assigned to that slot now. Every other slot gets its window's exact
- * title.
+ * title. An invalid layout can be updated, which repairs it, but its titles cannot be kept, and
+ * the report says so.
  *
  * @param {string} [name] Chosen from all the layouts when omitted.
  * @param {object} [focused] The window that had focus, when the caller recorded it.
@@ -495,27 +605,34 @@ async function layoutUpdate(name, focused) {
 
         const data = fileRead()
         const old = data.layouts[name]
-        if (!old) throw new Error(`no layout named "${name}"`)
+        if (old === undefined) throw new Error(`no layout named "${name}"`)
 
-        const match = displaysMatch(old.displays || [], displaysCurrent())
-        const { assigned } = slotsAssign(old.windows || [], captured.windows, match.screens || null)
         let kept = 0
-        for (const [index, { win }] of assigned) {
-            const oldSlot = old.windows[index]
-            const regex = slotRegex(oldSlot)
-            const newIndex = captured.windows.findIndex((w) => w.id === win.id)
-            if (newIndex < 0 || !regex || !regex.test(win.title || "")) continue
-            const slot = captured.layout.windows[newIndex]
-            if (slot.title !== oldSlot.title) {
-                slot.title = oldSlot.title
-                kept += 1
+        const problems = layoutProblems(old)
+        if (!problems.length) {
+            const match = displaysMatch(old.displays, displaysCurrent())
+            const { assigned } = slotsAssign(old.windows, captured.windows, match.screens || null)
+            for (const [index, { win }] of assigned) {
+                const oldSlot = old.windows[index]
+                const regex = slotRegex(oldSlot)
+                const newIndex = captured.windows.findIndex((w) => w.id === win.id)
+                if (newIndex < 0 || !regex || !regex.test(win.title || "")) continue
+                const slot = captured.layout.windows[newIndex]
+                if (slot.title !== oldSlot.title) {
+                    slot.title = oldSlot.title
+                    kept += 1
+                }
             }
+        } else {
+            for (const problem of problems) console.error(`[hs_atelier-gt] layout "${name}": ${problem}`)
         }
 
         data.layouts[name] = captured.layout
         fileWrite(data)
-        report(`updated "${name}": ${captured.layout.windows.length} windows` +
-            (kept ? `, ${kept} edited titles kept` : ""))
+        let message = `updated "${name}": ${captured.layout.windows.length} windows`
+        if (kept) message += `, ${kept} edited titles kept`
+        if (problems.length) message += `; the old layout was invalid (${problems[0]}), so no edited titles were kept`
+        report(message, problems.length ? 6 : 3)
         return true
     } catch (e) {
         report(`not updated: ${e.message}`, 5)
@@ -524,7 +641,7 @@ async function layoutUpdate(name, focused) {
 }
 
 /**
- * Delete a layout from the file, after confirmation.
+ * Delete a layout from the file, after confirmation. An invalid layout can be deleted.
  *
  * @param {string} [name] Chosen from all the layouts when omitted.
  * @returns {Promise<boolean>} Whether the layout was deleted.
@@ -535,7 +652,7 @@ async function layoutDelete(name) {
         if (!name) return false
         if (!(await confirm(`Delete layout "${name}"`))) return false
         const data = fileRead()
-        if (!data.layouts[name]) throw new Error(`no layout named "${name}"`)
+        if (data.layouts[name] === undefined) throw new Error(`no layout named "${name}"`)
         delete data.layouts[name]
         fileWrite(data)
         report(`deleted "${name}"`)
@@ -550,8 +667,9 @@ async function layoutDelete(name) {
  * Launch the applications of a layout that are not running, and wait until each has as many
  * eligible windows as it has slots, or until config.launchTimeout.
  *
- * @returns {Promise<{launched: string[], missing: string[]}>} The applications launched, and
- *          those that are not installed.
+ * @returns {Promise<{launched: string[], missing: string[], late: string[]}>} The applications
+ *          launched, those that are not installed, and those launched that had not opened all
+ *          their windows by the timeout.
  */
 function appsLaunch(slots) {
     const needed = new Map()
@@ -570,25 +688,32 @@ function appsLaunch(slots) {
         hs.application.launchOrFocus(bundleID)
         launched.push(bundleID)
     }
-    if (!launched.length) return Promise.resolve({ launched, missing })
+    if (!launched.length) return Promise.resolve({ launched, missing, late: [] })
 
-    const ready = () => {
+    const lateList = () => {
         const counts = new Map()
         for (const win of windowsEligible()) {
             const id = appKey(win.application)
             counts.set(id, (counts.get(id) || 0) + 1)
         }
-        return launched.every((id) => (counts.get(id) || 0) >= needed.get(id))
+        return launched.filter((id) => (counts.get(id) || 0) < needed.get(id))
     }
 
     return new Promise((resolve) => {
         if (launchTimer) launchTimer.stop()
         const started = Date.now()
         launchTimer = hs.timer.doEvery(0.5, () => {
-            if (!ready() && Date.now() - started < config.launchTimeout * 1000) return
+            let late
+            try {
+                late = lateList()
+            } catch (e) {
+                console.error(`[hs_atelier-gt] waiting for launched applications: ${e.message}`)
+                late = launched
+            }
+            if (late.length && Date.now() - started < config.launchTimeout * 1000) return
             launchTimer.stop()
             launchTimer = null
-            resolve({ launched, missing })
+            resolve({ launched, missing, late })
         })
     })
 }
@@ -597,25 +722,25 @@ function appsLaunch(slots) {
  * Restore a layout.
  *
  * @param {string} [name] Chosen from the layouts whose displays match when omitted.
- * @returns {Promise<object|null>} What was done, `{moved, inPlace, launched, notFound,
- *          invalid}`, or null when nothing was restored.
+ * @returns {Promise<object|null>} What was done, `{moved, inPlace, notMoved, launched, late,
+ *          missing, notFound, invalid}`, or null when nothing was restored. notMoved counts the
+ *          windows that were told to move and are not at their slot afterwards.
  */
 async function layoutRestore(name) {
     try {
         if (name === undefined) name = await layoutChoose("Layout to restore", true)
         if (!name) return null
 
-        const layout = fileRead().layouts[name]
-        if (!layout) throw new Error(`no layout named "${name}"`)
-        const slots = layout.windows || []
+        const layout = layoutGet(fileRead(), name)
+        const slots = layout.windows
 
-        const match = displaysMatch(layout.displays || [], displaysCurrent())
+        const match = displaysMatch(layout.displays, displaysCurrent())
         if (match.reason) {
             report(`"${name}" not restored: ${match.reason}`, 5)
             return null
         }
 
-        const { launched, missing } = await appsLaunch(slots)
+        const { launched, missing, late } = await appsLaunch(slots)
 
         // Read again after launching: the launch may have taken a while.
         const screens = displaysMatch(layout.displays, displaysCurrent()).screens
@@ -627,34 +752,66 @@ async function layoutRestore(name) {
 
         // A window the position pass assigned is in its slot already, and so is a window
         // that the other passes assigned to the slot it occupies.
+        // A window is checked after it is told to move: an application can refuse a frame, or
+        // keep a minimum size, and the Accessibility API does not always say so.
         let moved = 0
+        let inPlace = 0
+        const notMoved = []
         for (const [index, { win, how }] of assigned) {
             const target = slotFrame(slots[index], screens)
-            if (how === "position" || frameNear(win, target)) continue
-            win.frame = target
-            moved += 1
+            if (how === "position" || frameNear(win, target)) {
+                inPlace += 1
+                continue
+            }
+            try {
+                win.frame = target
+            } catch (e) {
+                console.error(`[hs_atelier-gt] ${name}: moving ${slots[index].app} "${win.title}" failed: ${e.message}`)
+            }
+            if (frameNear(win, target)) {
+                moved += 1
+            } else {
+                const f = win.frame
+                console.error(`[hs_atelier-gt] ${name}: ${slots[index].app} "${win.title}" is at ` +
+                    `${[f.x, f.y, f.w, f.h].map(Math.round)}, not at its slot ${[target.x, target.y, target.w, target.h]}`)
+                notMoved.push(slots[index])
+            }
         }
 
+        const focus = (win) => {
+            try {
+                win.focus()
+            } catch (e) {
+                console.error(`[hs_atelier-gt] ${name}: focusing "${win.title}" failed: ${e.message}`)
+            }
+        }
         if (config.stackingRestore) {
             // Saved front to back, so focused from the back to the front.
             const order = [...assigned.keys()].sort((a, b) => b - a)
-            for (const index of order) assigned.get(index).win.focus()
+            for (const index of order) focus(assigned.get(index).win)
         }
         const focusedIndex = slots.findIndex((slot) => slot.focused)
-        if (assigned.has(focusedIndex)) assigned.get(focusedIndex).win.focus()
+        if (assigned.has(focusedIndex)) focus(assigned.get(focusedIndex).win)
 
         const notFound = slots.filter((slot, index) => !assigned.has(index) && !invalid.includes(slot))
         for (const slot of notFound) console.log(`[hs_atelier-gt] ${name}: no window for ${slot.app} ${slot.title}`)
         for (const slot of invalid) console.log(`[hs_atelier-gt] ${name}: invalid title regex for ${slot.app}: ${slot.title}`)
         for (const id of missing) console.log(`[hs_atelier-gt] ${name}: ${id} is not installed`)
+        for (const id of late) console.log(`[hs_atelier-gt] ${name}: ${id} had not opened all its windows after ${config.launchTimeout} s`)
 
-        const result = { moved, inPlace: assigned.size - moved, launched: launched.length, notFound: notFound.length, invalid: invalid.length }
-        const parts = [`moved ${moved}`, `in place ${result.inPlace}`]
+        const result = {
+            moved, inPlace, notMoved: notMoved.length, launched: launched.length, late: late.length,
+            missing: missing.length, notFound: notFound.length, invalid: invalid.length
+        }
+        const parts = [`moved ${moved}`, `in place ${inPlace}`]
+        if (notMoved.length) parts.push(`did not move ${notMoved.length}`)
         if (launched.length) parts.push(`launched ${launched.length}`)
+        if (late.length) parts.push(`still opening ${late.length}`)
         if (notFound.length) parts.push(`not found ${notFound.length}`)
         if (invalid.length) parts.push(`invalid regex ${invalid.length}`)
         if (missing.length) parts.push(`not installed ${missing.length}`)
-        report(`"${name}": ${parts.join(", ")}`, 4)
+        const problem = notMoved.length || late.length || notFound.length || invalid.length || missing.length
+        report(`"${name}": ${parts.join(", ")}${problem ? " (details in the console)" : ""}`, problem ? 6 : 4)
         return result
     } catch (e) {
         report(`not restored: ${e.message}`, 5)
@@ -690,6 +847,7 @@ module.exports = {
     layoutCapture,
     // Exported for the tests.
     displaysMatch,
+    layoutProblems,
     slotsAssign,
     titleToRegex,
     windowsEligible,
