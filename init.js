@@ -122,6 +122,9 @@ interactive.use("hs_network-gt", {
         // The banner naming the network, every minute rather than the Spoon's two.
         bannerInterval: 60,
 
+        // Networks whose name the banner does not show.
+        ignoredNetworks: ["mylittledmgnetwork8-5"],
+
         // No Shortcut for the network's name: hs.wifi reads it directly.
         //
         // The Spoon runs a Shortcut by default because macOS treats an SSID as location data
