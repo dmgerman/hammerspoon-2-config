@@ -70,3 +70,22 @@ if command -v bd >/dev/null 2>&1; then
   if [ "$_bd_exit" -ne 0 ]; then exit "$_bd_exit"; fi
 fi
 # --- END BEADS INTEGRATION v1.4.2 ---
+
+# --- dmg: push the beads database with every git push to origin ---
+# git push does not send refs/dolt/data; "bd dolt push" does.  Stop the
+# git push if it fails, so that code and issues on origin stay
+# consistent.  bd dolt push may run git push itself: BEADS_PREPUSH_ACTIVE
+# prevents recursion.  Skip this step with git push --no-verify.
+if [ -z "$BEADS_PREPUSH_ACTIVE" ] && [ "$1" = origin ]; then
+  if ! command -v bd >/dev/null 2>&1; then
+    echo >&2 "pre-push: bd not found; beads not pushed, git push aborted"
+    exit 1
+  fi
+  BEADS_PREPUSH_ACTIVE=1
+  export BEADS_PREPUSH_ACTIVE
+  echo >&2 "pre-push: bd dolt push"
+  if ! bd dolt push </dev/null >&2; then
+    echo >&2 "pre-push: bd dolt push failed; git push aborted (use --no-verify to skip)"
+    exit 1
+  fi
+fi
